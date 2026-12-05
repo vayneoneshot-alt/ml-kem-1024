@@ -1,0 +1,6 @@
+# Loi co y cho poly_mem: "+plusarg|chuoi phai co trong log"
++neg_m1_rd|ASSERT M1
++neg_m1_wr|ASSERT M1
++neg_a1|ASSERT A1
++neg_m2|ASSERT M2
++neg_tb|SAI: r0 doc

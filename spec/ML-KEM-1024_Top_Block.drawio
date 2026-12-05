@@ -1,0 +1,150 @@
+<mxfile host="app.diagrams.net" version="24.0.0">
+  <diagram id="mlkem-top" name="ML-KEM-1024 Top">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Tieu de -->
+        <mxCell id="title" value="&lt;b&gt;ML-KEM-1024 Core — Sơ đồ khối tổng (Spec_Top v0.2, mục 4.1)&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=18;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="760" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- Host (ben ngoai core) -->
+        <mxCell id="host" value="&lt;b&gt;Host&lt;/b&gt;&lt;br&gt;(ngoài core)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="70" width="140" height="230" as="geometry" />
+        </mxCell>
+
+        <!-- Vien core -->
+        <mxCell id="core" value="ML-KEM-1024 core" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=right;spacingRight=10;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="220" y="50" width="900" height="680" as="geometry" />
+        </mxCell>
+
+        <!-- ctrl -->
+        <mxCell id="ctrl" value="&lt;b&gt;ctrl&lt;/b&gt;: microcode sequencer + ROM (D3)&lt;br&gt;ra lệnh và chờ done của từng khối; giữ cờ ekerr, dkerr, neq" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="300" y="80" width="760" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- host_if -->
+        <mxCell id="hostif" value="&lt;b&gt;host_if + byte mover&lt;/b&gt;, luồng 32 bit valid/ready (D1)&lt;br&gt;nhận/xuất nhịp, chuyển byte tới khối đích" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="300" y="200" width="760" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- Hang khoi giua -->
+        <mxCell id="keccak" value="&lt;b&gt;keccak&lt;/b&gt;&lt;br&gt;Keccak-f[1600]&lt;br&gt;1 vòng/chu kỳ&lt;br&gt;G, H, J, PRF, XOF&lt;br&gt;(D6, D7)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="300" y="340" width="150" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="regfile" value="&lt;b&gt;regfile&lt;/b&gt;&lt;br&gt;8 × 32 B&lt;br&gt;ρ σ z h m K r K̄" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="530" y="340" width="150" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="codec" value="&lt;b&gt;codec&lt;/b&gt;&lt;br&gt;ByteEncode/Decode&lt;br&gt;Compress/Decompress&lt;br&gt;modulus check ek (D15)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="740" y="340" width="150" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="cbuf" value="&lt;b&gt;c_buf&lt;/b&gt;&lt;br&gt;RAM 392 × 32 bit&lt;br&gt;+ so sánh c / c'&lt;br&gt;(D24)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="940" y="340" width="150" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Sampler -->
+        <mxCell id="cbd2" value="&lt;b&gt;sample_cbd2&lt;/b&gt;&lt;br&gt;Alg. 8, η = 2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="240" y="490" width="130" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sntt" value="&lt;b&gt;sample_ntt&lt;/b&gt;&lt;br&gt;Alg. 7, on-the-fly (D10)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="400" y="490" width="150" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- ALU -->
+        <mxCell id="alu" value="&lt;b&gt;poly_alu&lt;/b&gt; (D13)&lt;br&gt;4 butterfly CT/GS, BaseMul,&lt;br&gt;ADD/SUB, Barrett, ROM zeta" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="390" y="580" width="170" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- poly_mem -->
+        <mxCell id="pmem" value="&lt;b&gt;poly_mem&lt;/b&gt;: 2 bank × RAM 1R1W, word 48 bit = 4 hệ số (D11, D12)&lt;br&gt;bank = parity(slot) XOR parity(w)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="240" y="670" width="850" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- Cong ngoai -->
+        <mxCell id="e_start" value="start, op[2:0]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=1;exitY=0.15;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="host" target="ctrl">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_status" value="busy, done, status[2:0]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ctrl" target="host">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="680" y="60" />
+              <mxPoint x="110" y="60" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_in" value="in_data[31:0], in_valid / in_ready" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=1;exitY=0.6;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="host" target="hostif">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_out" value="out_data[31:0], out_valid / out_ready" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.85;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hostif" target="host">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Duong du lieu [1]..[12] -->
+        <mxCell id="p1" value="[1]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=0.099;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="hostif" target="keccak">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p2" value="[2]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=0.401;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="hostif" target="regfile">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p3" value="[3]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=0.677;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="hostif" target="codec">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p4" value="[4]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.941;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="hostif" target="cbuf">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p5" value="[5]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="keccak" target="regfile">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p11" value="[11]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="regfile" target="codec">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p12" value="[12]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="codec" target="cbuf">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p6a" value="[6a] PRF" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="keccak" target="cbd2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p6b" value="[6b] XOF" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="keccak" target="sntt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p8" value="[8]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="sntt" target="alu">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p7" value="[7]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.0765;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="cbd2" target="pmem">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p9" value="[9]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.2765;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="alu" target="pmem">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="p10" value="[10]" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=classic;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.6765;entryY=0;entryDx=0;entryDy=0;labelBackgroundColor=#ffffff;fontStyle=1;" edge="1" parent="1" source="codec" target="pmem">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Ghi chu duong dieu khien -->
+        <mxCell id="note_ctrl" value="Đường điều khiển từ ctrl tới mọi khối và cờ trả về ctrl (ekerr, dkerr, neq, done của từng khối) không vẽ." style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#666666;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="300" y="152" width="760" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Chu giai -->
+        <mxCell id="legend" value="&lt;b&gt;Đường dữ liệu (Spec_Top mục 4.2)&lt;/b&gt;&lt;br&gt;
+[1] host_if ↔ keccak: d (G), ek/ρ (H), z, c (J) vào được hấp thụ; ek ra (KeyGen) hấp thụ vào H&lt;br&gt;
+[2] host_if ↔ regfile: vào z, ρ, h, m; ra ρ, h, z, K&lt;br&gt;
+[3] host_if ↔ codec: phần đa thức của ek, dk, c vào để giải mã; ek, dk_PKE, c ra sau đóng gói&lt;br&gt;
+[4] host_if → c_buf: ghi c theo nhịp (Decaps)&lt;br&gt;
+[5] keccak ↔ regfile: đọc σ, r, ρ, m, h để hấp thụ; ghi ρ, σ, h, K, r, K̄; so H(ek) với h&lt;br&gt;
+[6a] keccak → sample_cbd2: luồng PRF &amp;nbsp;&amp;nbsp; [6b] keccak → sample_ntt: luồng XOF&lt;br&gt;
+[7] sample_cbd2 → poly_mem: hệ số nhiễu (âm lưu dạng q−1, q−2)&lt;br&gt;
+[8] sample_ntt → poly_alu: hệ số Â on-the-fly&lt;br&gt;
+[9] poly_alu ↔ poly_mem: đọc/ghi word cho NTT, NTT⁻¹, BaseMul, ADD, SUB&lt;br&gt;
+[10] codec ↔ poly_mem: ghi hệ số sau giải mã/giải nén; đọc để nén/đóng gói&lt;br&gt;
+[11] codec ↔ regfile: đọc m tạo μ (E4); ghi m' (Decaps bước 9)&lt;br&gt;
+[12] codec → c_buf: byte c' để so với c đã lưu; cờ neq báo về ctrl" style="text;html=1;align=left;verticalAlign=top;fontSize=11;whiteSpace=wrap;rounded=1;strokeColor=#cccccc;fillColor=#fafafa;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="220" y="750" width="900" height="210" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

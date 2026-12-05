@@ -1,0 +1,4 @@
+# Loi co y cho clear_eng: "+plusarg|chuoi phai co trong log"
++neg_skip_pm|SAI: poly_mem s
++neg_skip_cb|SAI: c_buf con nhip
++neg_restart|ASSERT clear_eng

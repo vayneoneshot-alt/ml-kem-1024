@@ -1,0 +1,413 @@
+// poly_alu (spec NTT/ALU): NTT, NTT^-1, BMS, BMM, ADD, SUB tren poly_mem qua 4 cong logic.
+// Lich bam dung model/alu_cycle.py (D26). Gioc: start o chu ky S; chu ky tuong doi t = 0
+// la S+1 (lan phat doc som nhat). done = 1 o chu ky sau lan ghi cuoi.
+//   - Butterfly (CT/GS/SCALE): doc o t, du lieu ve t+1 vao 4 lan bf_unit, ghi o t+1+L_MM.
+//     Giua hai tang NTT cho L_MM+1 chu ky (A3).
+//   - BaseMul: word w bat dau o c0 (doc g qua r0, f qua r1 neu BMM), c0+1 doc dst (acc).
+//     Cap p vao tang A o c0+1+p: lan 0, 1, 2 tinh P0, P1, P2 (CT voi a = 0 la phep nhan);
+//     thanh ghi; lan 3 tinh c0 = P0 + P1*gamma (CT voi a = P0, b = P1, z = gamma);
+//     thanh ghi; cong don. Ghi dst[w] o c0 + 4 + 2*L_MM.
+//   - ADD/SUB: ghi o chu ky sau lan doc toan hang cuoi; cung parity thi doc tuan tu qua r0.
+module mk_poly_alu
+    import mk_pkg::*;
+(
+    input  logic        clk,
+    input  logic        rst_n,
+    input  logic        clr,
+    input  logic        start,
+    input  logic [2:0]  aop,
+    input  slot_t       s_dst,
+    input  slot_t       s_a,
+    input  slot_t       s_b,
+    input  logic        acc,
+    output logic        done,
+    // luong tu sample_ntt (BMS)
+    input  word_t       si_data,
+    input  logic        si_valid,
+    output logic        si_ready,
+    // cong poly_mem
+    output logic        r0_en,
+    output slot_t       r0_slot,
+    output widx_t       r0_w,
+    input  word_t       r0_data,
+    output logic        r1_en,
+    output slot_t       r1_slot,
+    output widx_t       r1_w,
+    input  word_t       r1_data,
+    output logic        w0_en,
+    output slot_t       w0_slot,
+    output widx_t       w0_w,
+    output word_t       w0_data,
+    output logic        w1_en,
+    output slot_t       w1_slot,
+    output widx_t       w1_w,
+    output word_t       w1_data
+);
+    localparam int unsigned L   = L_MM;
+    localparam int unsigned GAP = L + 1;          // L_BF - 1 chu ky trong giua hai tang
+    localparam int unsigned NBM = 2 * L + 3;      // so tang dieu khien cap BaseMul (0 .. 2L+2)
+    localparam int unsigned NDD = 2 * L + 2;      // do dai hang doi word dst cu
+
+    localparam logic [1:0] K_PAIR = 2'd0, K_LEN2 = 2'd1, K_SCALE = 2'd2;
+
+    // ------------------------------------------------------------ thanh ghi lenh
+    logic       busy_q, fe_q;
+    logic [2:0] op_q;
+    slot_t      dst_q, a_q, b_q;
+    logic       acc_q, same_q;
+    logic [2:0] st_q;
+    widx_t      j_q;
+    logic [2:0] gap_q;
+    logic       ph_q;
+
+    logic is_ntt, is_intt, is_bf, is_bms, is_bmm, is_bm, is_as, is_sub;
+    always_comb begin
+        is_ntt  = op_q == AOP_NTT;
+        is_intt = op_q == AOP_INTT;
+        is_bf   = is_ntt | is_intt;
+        is_bms  = op_q == AOP_BMS;
+        is_bmm  = op_q == AOP_BMM;
+        is_bm   = is_bms | is_bmm;
+        is_as   = (op_q == AOP_ADD) | (op_q == AOP_SUB);
+        is_sub  = op_q == AOP_SUB;
+    end
+
+    // ------------------------------------------------------------ phat lenh NTT / NTT^-1
+    logic [1:0] kind_c;
+    logic [2:0] ld_c;
+    logic [2:0] last_st;
+    widx_t      w_c, w2_c, nm1_c;
+    logic [6:0] k1_c, k2_c;
+    logic       iss_bf;
+
+    always_comb begin
+        // tang: NTT st 0..5 -> len 128..4 (ld = 5 - st), st 6 -> len 2
+        //       INTT st 0 -> len 2, st 1..6 -> len 4..128 (ld = st - 1), st 7 -> SCALE
+        kind_c  = K_PAIR;
+        ld_c    = 3'd0;
+        last_st = is_ntt ? 3'd6 : 3'd7;
+        if (is_ntt) begin
+            if (st_q == 3'd6) kind_c = K_LEN2;
+            else              ld_c   = 3'd5 - st_q;
+        end else begin
+            if (st_q == 3'd0)      kind_c = K_LEN2;
+            else if (st_q == 3'd7) kind_c = K_SCALE;
+            else                   ld_c   = st_q - 3'd1;
+        end
+        nm1_c = (kind_c == K_SCALE) ? 6'd63 : 6'd31;
+        w_c   = '0; w2_c = '0; k1_c = '0; k2_c = '0;
+        case (kind_c)
+            K_PAIR: begin
+                // w = (j >> ld) * 2d + (j mod d), d = 2^ld; khoi b = j >> ld
+                w_c  = widx_t'(((32'(j_q) >> ld_c) << (ld_c + 1)) | (32'(j_q) & ((32'd1 << ld_c) - 1)));
+                w2_c = w_c + widx_t'(32'd1 << ld_c);
+                k1_c = is_ntt ? 7'((32'd32 >> ld_c) + (32'(j_q) >> ld_c))
+                              : 7'((32'd64 >> ld_c) - 1 - (32'(j_q) >> ld_c));
+            end
+            K_LEN2: begin
+                w_c  = {j_q[4:0], 1'b0};
+                w2_c = {j_q[4:0], 1'b1};
+                k1_c = is_ntt ? 7'(64 + 32'(w_c))  : 7'(127 - 32'(w_c));
+                k2_c = is_ntt ? 7'(64 + 32'(w2_c)) : 7'(127 - 32'(w2_c));
+            end
+            default: begin  // SCALE
+                w_c = j_q;
+            end
+        endcase
+        iss_bf = fe_q && is_bf && (gap_q == '0);
+    end
+
+    // ------------------------------------------------------------ phat lenh BaseMul, ADD/SUB
+    logic iss_bm0, iss_bm1, iss_as0, iss_as1;
+    always_comb begin
+        iss_bm0  = fe_q && is_bm && !ph_q && (is_bmm || si_valid);
+        iss_bm1  = fe_q && is_bm && ph_q;
+        iss_as0  = fe_q && is_as && (!same_q || !ph_q);   // doc a (va b neu khac parity)
+        iss_as1  = fe_q && is_as && (!same_q || ph_q);    // doc toan hang cuoi
+        si_ready = fe_q && is_bms && !ph_q && si_valid;
+    end
+
+    // ------------------------------------------------------------ cong doc
+    always_comb begin
+        r0_en = 1'b0; r0_slot = '0; r0_w = '0;
+        r1_en = 1'b0; r1_slot = '0; r1_w = '0;
+        if (iss_bf) begin
+            r0_en = 1'b1; r0_slot = dst_q; r0_w = w_c;
+            r1_en = (kind_c != K_SCALE); r1_slot = dst_q; r1_w = w2_c;
+        end else if (iss_bm0) begin
+            r0_en = 1'b1; r0_slot = b_q; r0_w = j_q;           // g[w]
+            r1_en = is_bmm; r1_slot = a_q; r1_w = j_q;          // f[w]
+        end else if (iss_bm1) begin
+            r0_en = acc_q; r0_slot = dst_q; r0_w = j_q;         // dst[w] cu
+        end else if (fe_q && is_as) begin
+            if (!same_q) begin
+                r0_en = 1'b1; r0_slot = a_q; r0_w = j_q;
+                r1_en = 1'b1; r1_slot = b_q; r1_w = j_q;
+            end else begin
+                r0_en = 1'b1; r0_slot = ph_q ? b_q : a_q; r0_w = j_q;
+            end
+        end
+    end
+
+    // ------------------------------------------------------------ may trang thai phat lenh
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr) begin
+            busy_q <= 1'b0; fe_q <= 1'b0; op_q <= '0;
+            dst_q <= '0; a_q <= '0; b_q <= '0; acc_q <= 1'b0; same_q <= 1'b0;
+            st_q <= '0; j_q <= '0; gap_q <= '0; ph_q <= 1'b0;
+        end else if (start) begin
+            busy_q <= 1'b1; fe_q <= 1'b1; op_q <= aop;
+            dst_q <= s_dst; a_q <= s_a; b_q <= s_b; acc_q <= acc;
+            same_q <= (^s_a) == (^s_b);
+            st_q <= '0; j_q <= '0; gap_q <= '0; ph_q <= 1'b0;
+        end else begin
+            if (done) busy_q <= 1'b0;
+            if (fe_q) begin
+                if (is_bf) begin
+                    if (gap_q != '0) gap_q <= gap_q - 1'b1;
+                    else if (j_q == nm1_c) begin
+                        j_q <= '0;
+                        if (st_q == last_st) fe_q <= 1'b0;
+                        else begin
+                            st_q  <= st_q + 1'b1;
+                            gap_q <= 3'(GAP);
+                        end
+                    end else j_q <= j_q + 1'b1;
+                end else if (is_bm || (is_as && same_q)) begin
+                    if (!ph_q) begin
+                        if (!is_bms || si_valid) ph_q <= 1'b1;
+                    end else begin
+                        ph_q <= 1'b0;
+                        if (j_q == 6'd63) fe_q <= 1'b0;
+                        else              j_q <= j_q + 1'b1;
+                    end
+                end else begin  // ADD/SUB khac parity
+                    if (j_q == 6'd63) fe_q <= 1'b0;
+                    else              j_q <= j_q + 1'b1;
+                end
+            end
+        end
+    end
+
+    // ------------------------------------------------------------ ROM zeta (2 cong)
+    typedef struct packed {
+        logic       v;
+        logic [1:0] kind;
+        widx_t      w;
+        widx_t      w2;
+        logic [6:0] k1;
+        logic [6:0] k2;
+        logic       last;
+    } bp_t;
+
+    typedef struct packed {
+        logic  v;
+        logic  p;
+        widx_t w;
+        logic  last;
+    } bm_t;
+
+    localparam int unsigned BP_W = 30, BM_W = 9;   // $bits(bp_t), $bits(bm_t)
+    logic [BP_W-1:0] bp [L+1];   // bp[i]: phat doc o (bay gio - 1 - i); kieu bp_t
+    logic [BM_W-1:0] pc [NBM];   // pc[i]: cap vao tang A o (bay gio - i); kieu bm_t
+    // ban sao cac phan tu dung truong (Icarus 13 chua ho tro mang unpacked cua struct)
+    /* verilator lint_off UNUSEDSIGNAL */
+    bp_t   bp0, bpL;
+    bm_t   pc0, pcM, pcE;
+    /* verilator lint_on UNUSEDSIGNAL */
+    assign bp0 = bp[0];
+    assign bpL = bp[L];
+    assign pc0 = pc[0];
+    assign pcM = pc[L+1];
+    assign pcE = pc[NBM-1];
+    logic  [6:0] za_idx, zb_idx;
+    coef_t za, zb, gam;
+
+    always_comb begin
+        za_idx = is_bm ? {1'b1, pcM.w} : bp0.k1;
+        zb_idx = bp0.k2;
+        za     = zeta_rom(za_idx);
+        zb     = zeta_rom(zb_idx);
+        gam    = pcM.p ? msub('0, za) : za;      // gamma_{2w+p} (spec 3.4)
+    end
+
+    // ------------------------------------------------------------ 4 lan butterfly
+    coef_t la [4], lb [4], lz [4], lao [4], lbo [4];
+    logic  lgs;
+
+    // BaseMul: toan hang cap hien tai (tang A)
+    word_t fw, gw, gq, fq, fs_q;
+    coef_t a0, a1, b0, b1;
+    // ket qua tang A da chot: P0, P1, P2
+    coef_t p0_q, p1_q, p2_q;
+
+    always_comb begin
+        // word f, g cua cap vao tang A (pc[0]): cap 0 lay du lieu RAM vua ve, cap 1 lay ban da chot
+        fw = is_bms ? fs_q : (pc0.p ? fq : r1_data);
+        gw = pc0.p ? gq : r0_data;
+        a0 = word_coef(fw, 32'({pc0.p, 1'b0}));
+        a1 = word_coef(fw, 32'({pc0.p, 1'b1}));
+        b0 = word_coef(gw, 32'({pc0.p, 1'b0}));
+        b1 = word_coef(gw, 32'({pc0.p, 1'b1}));
+
+        lgs = 1'b0;
+        for (int l = 0; l < 4; l++) begin
+            la[l] = '0; lb[l] = '0; lz[l] = '0;
+        end
+        if (is_bm) begin
+            if (pc0.v) begin
+                lz[0] = a0;           lb[0] = b0;              // P0 = a0*b0
+                lz[1] = a1;           lb[1] = b1;              // P1 = a1*b1
+                lz[2] = madd(a0, a1); lb[2] = madd(b0, b1);    // P2 (Karatsuba)
+            end
+            la[3] = p0_q; lb[3] = p1_q; lz[3] = gam;           // c0 = P0 + P1*gamma
+        end else if (bp0.v) begin
+            lgs = is_intt;
+            case (bp0.kind)
+                K_PAIR: for (int l = 0; l < 4; l++) begin
+                    la[l] = word_coef(r0_data, l); lb[l] = word_coef(r1_data, l); lz[l] = za;
+                end
+                K_LEN2: begin
+                    la[0] = word_coef(r0_data, 0); lb[0] = word_coef(r0_data, 2); lz[0] = za;
+                    la[1] = word_coef(r0_data, 1); lb[1] = word_coef(r0_data, 3); lz[1] = za;
+                    la[2] = word_coef(r1_data, 0); lb[2] = word_coef(r1_data, 2); lz[2] = zb;
+                    la[3] = word_coef(r1_data, 1); lb[3] = word_coef(r1_data, 3); lz[3] = zb;
+                end
+                default: begin  // SCALE = GS voi a = 0, z = 128^-1
+                    lgs = 1'b1;
+                    for (int l = 0; l < 4; l++) begin
+                        lb[l] = word_coef(r0_data, l); lz[l] = coef_t'(INV128);
+                    end
+                end
+            endcase
+        end
+    end
+
+    for (genvar l = 0; l < 4; l++) begin : g_lane
+        mk_bf_unit #(.LAT(L)) u_bf (
+            .clk(clk), .rst_n(rst_n), .clr(clr), .gs(lgs),
+            .a(la[l]), .b(lb[l]), .z(lz[l]), .a_o(lao[l]), .b_o(lbo[l])
+        );
+    end
+
+    // ------------------------------------------------------------ pipeline dieu khien va du lieu
+    coef_t c1pre;
+    coef_t c1d [L+1];
+    coef_t c0_q;
+    word_t dd [NDD];
+    word_t aq;
+    logic [2*COEF_W-1:0] h0_q;          // {c1, c0} cua cap 0
+    logic  capa_q;
+    struct packed { logic v; widx_t w; logic last; } aw_q;
+
+    assign c1pre = msub(msub(p2_q, p0_q), p1_q);     // a0*b1 + a1*b0
+
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr) begin
+            for (int i = 0; i <= int'(L); i++) bp[i] <= '0;
+            for (int i = 0; i < int'(NBM); i++) pc[i] <= '0;
+            for (int i = 0; i <= int'(L); i++) c1d[i] <= '0;
+            for (int i = 0; i < int'(NDD); i++) dd[i] <= '0;
+            gq <= '0; fq <= '0; fs_q <= '0;
+            p0_q <= '0; p1_q <= '0; p2_q <= '0; c0_q <= '0;
+            h0_q <= '0; aq <= '0; capa_q <= 1'b0; aw_q <= '0;
+        end else begin
+            // butterfly: thong tin lan phat doc
+            bp[0] <= iss_bf ? bp_t'({1'b1, kind_c, w_c, w2_c, k1_c, k2_c,
+                                    (j_q == nm1_c) && (st_q == last_st)}) : '0;
+            for (int i = 1; i <= int'(L); i++) bp[i] <= bp[i-1];
+
+            // BaseMul: cap 0 vao tang A o chu ky sau doc g/f, cap 1 o chu ky sau doc dst
+            pc[0] <= iss_bm0 ? bm_t'({1'b1, 1'b0, j_q, 1'b0})
+                   : iss_bm1 ? bm_t'({1'b1, 1'b1, j_q, j_q == 6'd63}) : '0;
+            for (int i = 1; i < int'(NBM); i++) pc[i] <= pc[i-1];
+            if (si_ready) fs_q <= si_data;
+            if (pc0.v && !pc0.p) begin
+                gq <= r0_data;
+                fq <= r1_data;
+            end
+            p0_q <= lao[0]; p1_q <= lao[1]; p2_q <= lao[2];
+            c1d[0] <= c1pre;
+            for (int i = 1; i <= int'(L); i++) c1d[i] <= c1d[i-1];
+            c0_q <= lao[3];
+            dd[0] <= r0_data;
+            for (int i = 1; i < int'(NDD); i++) dd[i] <= dd[i-1];
+            if (pcE.v && !pcE.p) h0_q <= {c1d[L], c0_q};
+
+            // ADD/SUB
+            capa_q <= iss_as0 && same_q;
+            if (capa_q) aq <= r0_data;
+            aw_q <= iss_as1 ? {1'b1, j_q, j_q == 6'd63} : '0;
+        end
+    end
+
+    // ------------------------------------------------------------ cong ghi
+    word_t bm_h, dold;
+    logic  wr_last;
+
+    always_comb begin
+        // BaseMul: word dst cu doc o c0+2, dung o c0+4+2L -> dd[2L+1]
+        dold = dd[NDD-1];
+        bm_h = {c1d[L], c0_q, h0_q};
+        if (acc_q)
+            for (int i = 0; i < 4; i++)
+                bm_h[COEF_W*i +: COEF_W] = madd(word_coef(dold, i), word_coef(bm_h, i));
+
+        w0_en = 1'b0; w0_slot = dst_q; w0_w = '0; w0_data = '0;
+        w1_en = 1'b0; w1_slot = dst_q; w1_w = '0; w1_data = '0;
+        wr_last = 1'b0;
+        if (bpL.v) begin
+            w0_en = 1'b1; w0_w = bpL.w;
+            w1_en = bpL.kind != K_SCALE; w1_w = bpL.w2;
+            wr_last = bpL.last;
+            case (bpL.kind)
+                K_PAIR: begin
+                    w0_data = {lao[3], lao[2], lao[1], lao[0]};
+                    w1_data = {lbo[3], lbo[2], lbo[1], lbo[0]};
+                end
+                K_LEN2: begin
+                    w0_data = {lbo[1], lbo[0], lao[1], lao[0]};
+                    w1_data = {lbo[3], lbo[2], lao[3], lao[2]};
+                end
+                default: w0_data = {lbo[3], lbo[2], lbo[1], lbo[0]};
+            endcase
+        end else if (pcE.v && pcE.p) begin
+            w0_en = 1'b1; w0_w = pcE.w; w0_data = bm_h;
+            wr_last = pcE.last;
+        end else if (aw_q.v) begin
+            w0_en = 1'b1; w0_w = aw_q.w;
+            wr_last = aw_q.last;
+            for (int i = 0; i < 4; i++) begin
+                coef_t x, y;
+                x = word_coef(same_q ? aq : r0_data, i);
+                y = word_coef(same_q ? r0_data : r1_data, i);
+                w0_data[COEF_W*i +: COEF_W] = is_sub ? msub(x, y) : madd(x, y);
+            end
+        end
+    end
+
+    logic done_q;
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr) done_q <= 1'b0;
+        else               done_q <= w0_en && wr_last;
+    end
+    assign done = done_q;
+
+`ifndef SYNTHESIS
+    initial if (BP_W != $bits(bp_t) || BM_W != $bits(bm_t))
+        $fatal(1, "ASSERT poly_alu: BP_W/BM_W lech struct (%0d/%0d)", $bits(bp_t), $bits(bm_t));
+
+    // A4 (rang buoc slot), A7 (BMS), lenh hop le, start khi ban
+    always @(posedge clk) begin
+        if (rst_n && !clr && start) begin
+            if (busy_q) $fatal(1, "ASSERT poly_alu: start khi dang ban");
+            if (aop > AOP_SUB) $fatal(1, "ASSERT poly_alu: aop = %0d khong hop le", aop);
+            if (aop == AOP_BMM && ((^s_a) == (^s_b) || s_dst == s_a || s_dst == s_b))
+                $fatal(1, "ASSERT A4: BMM dst=%0d f=%0d g=%0d", s_dst, s_a, s_b);
+            if (aop == AOP_BMS && s_dst == s_b)
+                $fatal(1, "ASSERT A4: BMS dst = g = %0d", s_b);
+        end
+        if (rst_n && si_ready && !si_valid) $fatal(1, "ASSERT A7: si_ready khi si_valid = 0");
+    end
+`endif
+endmodule

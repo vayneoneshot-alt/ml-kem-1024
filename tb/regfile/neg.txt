@@ -1,0 +1,2 @@
+# Loi co y cho regfile: "+plusarg|chuoi phai co trong log"
++neg_tb|SAI:

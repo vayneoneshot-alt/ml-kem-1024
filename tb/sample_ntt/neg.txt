@@ -1,0 +1,3 @@
+# Loi co y cho sample_ntt: "+plusarg|chuoi phai co trong log"
++neg_tb|SAI:
++neg_restart|ASSERT sample_ntt

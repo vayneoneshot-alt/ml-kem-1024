@@ -1,0 +1,11 @@
+# core.autocrlf=true: giu LF cho file chay trong WSL
+*.sh   text eol=lf
+*.sv   text eol=lf
+*.svh  text eol=lf
+*.f    text eol=lf
+*.py   text eol=lf
+*.hex  text eol=lf
+*.lst  text eol=lf
+*.pdf  binary
+# Vector: giu nguyen tung byte de SHA-256 trong MANIFEST khong doi
+vectors/**  -text

@@ -1,0 +1,176 @@
+// keccak (spec Keccak, D6, D7): mot loi sponge Keccak-f[1600], 1 vong / chu ky.
+// Trang thai A phang 1600 bit: lane L = x + 5y o A[64L +: 64]; word 32 bit wi o A[32wi +: 32].
+// Pha: IDLE, ABSORB, PAD, PERM, SQUEEZE (spec 4.4). Sau PERM quay ve pha perm_ret.
+// Suffix va pad10*1 do khoi nay tu them (spec 4.1):
+//   - word cuoi nb < 4: XOR suffix vao byte nb cung chu ky; PAD 1 chu ky (0x80 vao word R-1)
+//   - word cuoi nb = 4, block chua day: PAD 2 chu ky (suffix vao word pos+1, roi 0x80)
+//   - word cuoi nb = 4, block vua day: PERM truoc, roi PAD 2 chu ky (suffix vao word 0)
+// Thoi gian chi phu thuoc do dai va nhip valid/ready, khong phu thuoc du lieu (D23, K5).
+module mk_keccak
+    import mk_pkg::*;
+(
+    input  logic        clk,
+    input  logic        rst_n,
+    input  logic        clr,
+    input  logic        init,
+    input  logic [1:0]  kmode,
+    // hap thu
+    input  beat_t       ab_data,
+    input  logic [2:0]  ab_nb,
+    input  logic        ab_last,
+    input  logic        ab_valid,
+    output logic        ab_ready,
+    // vat
+    output beat_t       sq_data,
+    output logic        sq_valid,
+    input  logic        sq_ready
+);
+    typedef enum logic [2:0] {
+        PH_IDLE = 3'd0, PH_ABSORB = 3'd1, PH_PAD = 3'd2, PH_PERM = 3'd3, PH_SQUEEZE = 3'd4
+    } phase_e;
+
+    logic [1599:0] a_q;
+    logic [1:0]    kmode_q;
+    logic [5:0]    pos_q;
+    logic [4:0]    rnd_q;
+    phase_e        phase_q, ret_q;
+    logic          pad_pend_q;      // suffix con cho XOR o pha PAD
+    logic [5:0]    pad_w_q;         // word nhan suffix
+
+    // ------------------------------------------------------------ hang theo che do
+    logic [5:0] rate_c;             // rate tinh bang word 32 bit
+    logic [7:0] suffix_c;
+    always_comb begin
+        case (kmode_q)
+            KM_G:     rate_c = 6'd18;
+            KM_H:     rate_c = 6'd34;
+            KM_SHAKE256: rate_c = 6'd34;
+            default:  rate_c = 6'd42;
+        endcase
+        suffix_c = kmode_q[1] ? 8'h1F : 8'h06;
+    end
+
+    // ------------------------------------------------------------ mot vong Keccak-f (spec 4.3)
+    function automatic logic [63:0] rotl(input logic [63:0] v, input int unsigned r);
+        return (r == 0) ? v : ((v << r) | (v >> (64 - r)));
+    endfunction
+
+    function automatic logic [1599:0] kround(input logic [1599:0] s, input logic [4:0] rnd);
+        logic [63:0] c [5];
+        logic [63:0] d [5];
+        logic [63:0] b [5][5];
+        logic [1599:0] o;
+        for (int x = 0; x < 5; x++)
+            c[x] = s[64*(x+0)  +: 64] ^ s[64*(x+5)  +: 64] ^ s[64*(x+10) +: 64]
+                 ^ s[64*(x+15) +: 64] ^ s[64*(x+20) +: 64];
+        for (int x = 0; x < 5; x++)
+            d[x] = c[(x + 4) % 5] ^ rotl(c[(x + 1) % 5], 1);
+        // theta + rho + pi: B[y][2x+3y] = ROT(A[x][y] ^ D[x], r[x][y])
+        for (int x = 0; x < 5; x++)
+            for (int y = 0; y < 5; y++)
+                b[y][(2 * x + 3 * y) % 5] = rotl(s[64*(x + 5*y) +: 64] ^ d[x], keccak_rho(x, y));
+        // chi: A[x][y] = B[x][y] ^ (~B[x+1][y] & B[x+2][y]); b dang chi so [x][y]
+        for (int x = 0; x < 5; x++)
+            for (int y = 0; y < 5; y++)
+                o[64*(x + 5*y) +: 64] = b[x][y] ^ (~b[(x + 1) % 5][y] & b[(x + 2) % 5][y]);
+        // iota
+        o[63:0] = o[63:0] ^ keccak_rc(rnd);
+        return o;
+    endfunction
+
+    // ------------------------------------------------------------ duong du lieu
+    logic        ab_fire, sq_fire;
+    logic [31:0] ab_x;              // gia tri XOR vao word pos khi hap thu
+    logic [31:0] cur_w;
+    logic [1599:0] a_rnd;
+
+    assign ab_ready = (phase_q == PH_ABSORB);
+    assign sq_valid = (phase_q == PH_SQUEEZE);
+    assign ab_fire  = ab_valid && ab_ready;
+    assign sq_fire  = sq_valid && sq_ready;
+    assign cur_w    = a_q[32*pos_q +: 32];
+    assign sq_data  = sq_valid ? cur_w : '0;
+    assign a_rnd    = kround(a_q, rnd_q);
+
+    always_comb begin
+        ab_x = ab_data;
+        // word cuoi ngan: suffix vao byte nb cung chu ky (mux theo nb, khong theo du lieu)
+        if (ab_last && ab_nb < 3'd4) ab_x = ab_data ^ (32'(suffix_c) << (8 * ab_nb[1:0]));
+    end
+
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr) begin
+            a_q <= '0; kmode_q <= '0; pos_q <= '0; rnd_q <= '0;
+            phase_q <= PH_IDLE; ret_q <= PH_IDLE; pad_pend_q <= 1'b0; pad_w_q <= '0;
+        end else if (init) begin
+            a_q <= '0; kmode_q <= kmode; pos_q <= '0; rnd_q <= '0;
+            phase_q <= PH_ABSORB; ret_q <= PH_IDLE; pad_pend_q <= 1'b0; pad_w_q <= '0;
+        end else begin
+            case (phase_q)
+                PH_ABSORB: if (ab_fire) begin
+                    a_q[32*pos_q +: 32] <= cur_w ^ ab_x;
+                    if (!ab_last) begin
+                        if (pos_q + 1'b1 == rate_c) begin
+                            pos_q <= '0; phase_q <= PH_PERM; ret_q <= PH_ABSORB;
+                        end else pos_q <= pos_q + 1'b1;
+                    end else if (ab_nb < 3'd4) begin
+                        phase_q <= PH_PAD;                         // suffix da XOR
+                    end else if (pos_q + 1'b1 == rate_c) begin
+                        pad_pend_q <= 1'b1; pad_w_q <= '0;         // block day: PERM roi PAD
+                        pos_q <= '0; phase_q <= PH_PERM; ret_q <= PH_PAD;
+                    end else begin
+                        pad_pend_q <= 1'b1; pad_w_q <= pos_q + 1'b1;
+                        phase_q <= PH_PAD;
+                    end
+                end
+                PH_PAD: begin
+                    if (pad_pend_q) begin
+                        a_q[32*pad_w_q +: 32] <= a_q[32*pad_w_q +: 32] ^ 32'(suffix_c);
+                        pad_pend_q <= 1'b0;
+                    end else begin
+                        a_q[32*(rate_c - 1'b1) +: 32] <= a_q[32*(rate_c - 1'b1) +: 32] ^ 32'h8000_0000;
+                        pos_q <= '0; phase_q <= PH_PERM; ret_q <= PH_SQUEEZE;
+                    end
+                end
+                PH_PERM: begin
+                    a_q <= a_rnd;
+                    if (rnd_q == 5'd23) begin
+                        rnd_q <= '0; phase_q <= ret_q;
+                    end else rnd_q <= rnd_q + 1'b1;
+                end
+                PH_SQUEEZE: if (sq_fire) begin
+                    if (pos_q + 1'b1 == rate_c) begin
+                        pos_q <= '0; phase_q <= PH_PERM; ret_q <= PH_SQUEEZE;
+                    end else pos_q <= pos_q + 1'b1;
+                end
+                default: ;
+            endcase
+        end
+    end
+
+`ifndef SYNTHESIS
+    // K1 (word hop le), K3 (quy tac on dinh)
+    logic ab_ready_d, sq_valid_d, ab_fire_d, sq_fire_d, ctl_d;
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            ab_ready_d <= 1'b0; sq_valid_d <= 1'b0; ab_fire_d <= 1'b0; sq_fire_d <= 1'b0; ctl_d <= 1'b1;
+        end else begin
+            if (ab_fire) begin
+                if (ab_nb == 3'd0 || ab_nb > 3'd4)
+                    $fatal(1, "ASSERT K1: ab_nb = %0d", ab_nb);
+                if (ab_nb < 3'd4 && !ab_last)
+                    $fatal(1, "ASSERT K1: ab_nb = %0d nhung khong phai word cuoi", ab_nb);
+                if (ab_nb < 3'd4 && (ab_data >> (8 * ab_nb)) != '0)
+                    $fatal(1, "ASSERT K1: byte khong hop le khac 0 (%h, nb=%0d)", ab_data, ab_nb);
+            end
+            if (ab_ready_d && !ab_ready && !ab_fire_d && !ctl_d)
+                $fatal(1, "ASSERT K3: ab_ready ha khi chua truyen");
+            if (sq_valid_d && !sq_valid && !sq_fire_d && !ctl_d)
+                $fatal(1, "ASSERT K3: sq_valid ha khi chua truyen");
+            ab_ready_d <= ab_ready; sq_valid_d <= sq_valid;
+            ab_fire_d <= ab_fire;   sq_fire_d <= sq_fire;
+            ctl_d <= init | clr;
+        end
+    end
+`endif
+endmodule

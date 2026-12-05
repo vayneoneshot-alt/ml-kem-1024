@@ -1,0 +1,50 @@
+# Mutant cho P4.6 (O13). Moi dong: id ## file ## doan goc ## doan thay ## mo ta
+# Doan goc phai xuat hien dung 1 lan trong file; "\n" la xuong dong. Chay: scripts/run_mut.sh
+c1 ## rtl/ctrl/mk_ctrl.sv ## if (cd_err)  ekerr_q <= 1'b1; ## if (1'b0)  ekerr_q <= 1'b1; ## bo co ekerr
+c2 ## rtl/ctrl/mk_ctrl.sv ## ST_OK);\n                            ekerr_q <= 1'b0; ## ST_OK);\n                            ekerr_q <= ekerr_q; ## END khong xoa ekerr (S7)
+c3 ## rtl/ctrl/mk_ctrl.sv ## pc_q <= (ekerr_q || dkerr_q) ? rom_q[8:0] ## pc_q <= (ekerr_q) ? rom_q[8:0] ## BRERR bo qua dkerr
+c4 ## rtl/ctrl/mk_ctrl.sv ## (!iw_cd || cd_done || w_cd_q) ## (!iw_cd || cd_done) ## MOVE quen codec.done da den truoc
+c5 ## rtl/ctrl/mk_ctrl.sv ## status_q <= ST_OP_BAD; ## status_q <= ST_OK; ## op khong hop le bao OK
+c6 ## rtl/ctrl/mk_ctrl.sv ## else if (ce_done) begin st_q <= S_IDLE; ## else begin st_q <= S_IDLE; ## RCLR khong doi xoa xong
+c7 ## rtl/ctrl/mk_ctrl.sv ## if (op <= 3'd2) begin ## if (op <= 3'd3) begin ## op 3 duoc chay
+h1 ## rtl/host_if/mk_host_if.sv ## src_d = neq ? rf_rb_data : rf_ra_data; ## src_d = rf_ra_data; ## KOUT luon xuat K' (bo tu choi ngam)
+h2 ## rtl/host_if/mk_host_if.sv ## assign hcmp_ne     = fire && dst_q[DST_HCMP] && (src_d != rf_ra_data); ## assign hcmp_ne     = fire && dst_q[DST_HCMP] && 1'b0; ## bo kiem hash dk
+h3 ## rtl/host_if/mk_host_if.sv ## kc_ab_last  = klast_q && (idx_q == n_q - 7'd1); ## kc_ab_last  = klast_q && (idx_q == n_q - 7'd2); ## danh dau word cuoi sai
+h4 ## rtl/host_if/mk_host_if.sv ## assign out_valid   = run && dst_q[DST_HOST] && src_v && rdy_kc && rdy_cd; ## assign out_valid   = run && dst_q[DST_HOST] && src_v && rdy_cd; ## out_valid khong doi Keccak
+h5 ## rtl/host_if/mk_host_if.sv ## if (last && dst_q[DST_CCMP]) cw_q <= 2'd2; ## if (last && dst_q[DST_CCMP]) cw_q <= 2'd1; ## CCMP xong som 1 chu ky (neq chua cap nhat word cuoi)
+h6 ## rtl/host_if/mk_host_if.sv ## (cdst ? 7'(1 << DST_CCMP) : 7'(1 << DST_HOST)) ## (cdst ? 7'(1 << DST_HOST) : 7'(1 << DST_CCMP)) ## dao CDST
+a1 ## rtl/poly_alu/mk_poly_alu.sv ## same_q <= (^s_a) == (^s_b); ## same_q <= 1'b0; ## ADD/SUB bo qua xung dot bank
+a2 ## rtl/poly_alu/mk_poly_alu.sv ## bm_h[COEF_W*i +: COEF_W] = madd(word_coef(dold, i), word_coef(bm_h, i)); ## bm_h[COEF_W*i +: COEF_W] = msub(word_coef(dold, i), word_coef(bm_h, i)); ## cong don BaseMul thanh tru
+a3 ## rtl/poly_alu/mk_poly_alu.sv ## is_sub ? msub(x, y) : madd(x, y); ## is_sub ? msub(y, x) : madd(x, y); ## SUB dao toan hang
+a4 ## rtl/poly_alu/mk_poly_alu.sv ## gam    = pcM.p ? msub('0, za) : za; ## gam    = za; ## bo dau gamma le
+a5 ## rtl/poly_alu/mk_poly_alu.sv ## k1_c = is_ntt ? 7'(64 + 32'(w_c))  : 7'(127 - 32'(w_c)); ## k1_c = is_ntt ? 7'(64 + 32'(w_c))  : 7'(126 - 32'(w_c)); ## zeta sai o INTT len 2
+a6 ## rtl/poly_alu/mk_poly_alu.sv ## lz[l] = coef_t'(INV128); ## lz[l] = coef_t'(INV128 + 1); ## hang so 128^-1 sai
+a7 ## rtl/poly_alu/mk_poly_alu.sv ## iss_bm0  = fe_q && is_bm && !ph_q && (is_bmm || si_valid); ## iss_bm0  = fe_q && is_bm && !ph_q && (is_bmm || 1'b1); ## BMS khong doi he so A
+b1 ## rtl/bf_unit/mk_bf_unit.sv ## assign y    = gs ? msub(b, a) : b; ## assign y    = gs ? msub(a, b) : b; ## GS dao hieu
+m1 ## rtl/mmul/mk_mmul.sv ## assign p  = (r >= (COEF_W+1)'(Q)) ## assign p  = (r > (COEF_W+1)'(Q)) ## [tuong duong] Barrett bo truong hop r = q: r = q buoc a*b chia het cho q, tuc a = 0 hoac b = 0 (q nguyen to, a, b < q), khi do x = 0, t = 0, r = 0
+m2 ## rtl/mmul/mk_mmul.sv ## * (XW+13)'(BARRETT_M); ## * (XW+13)'(BARRETT_M - 1); ## hang so Barrett lech
+k1 ## rtl/keccak/mk_keccak.sv ## KM_G:     rate_c = 6'd18; ## KM_G:     rate_c = 6'd17; ## rate G sai
+k2 ## rtl/keccak/mk_keccak.sv ## suffix_c = kmode_q[1] ? 8'h1F : 8'h06; ## suffix_c = kmode_q[1] ? 8'h1F : 8'h04; ## suffix SHA3 sai
+k3 ## rtl/keccak/mk_keccak.sv ## ^ 32'h8000_0000; ## ^ 32'h4000_0000; ## bit cuoi pad10*1 sai
+k4 ## rtl/keccak/mk_keccak.sv ## if (rnd_q == 5'd23) begin ## if (rnd_q == 5'd22) begin ## 23 vong thay vi 24
+k5 ## rtl/keccak/mk_keccak.sv ## o[63:0] = o[63:0] ^ keccak_rc(rnd); ## o[63:0] = o[63:0] ^ keccak_rc(rnd + 5'd1); ## hang so vong lech
+k6 ## rtl/keccak/mk_keccak.sv ## if (!rst_n || clr) begin ## if (!rst_n) begin ## clr khong xoa trang thai Keccak (S7)
+k7 ## rtl/keccak/mk_keccak.sv ## rotl(c[(x + 1) % 5], 1); ## rotl(c[(x + 1) % 5], 2); ## theta xoay sai
+o1 ## rtl/codec/mk_codec.sv ## return coef_t'((p + 23'd1024) >> 11); ## return coef_t'((p + 23'd1023) >> 11); ## lam tron Decompress_11 sai
+o2 ## rtl/codec/mk_codec.sv ## big[l] = raw[12*l +: 12] >= 12'(Q); ## big[l] = raw[12*l +: 12] > 12'(Q); ## modulus check bo gia tri q
+o3 ## rtl/codec/mk_codec.sv ## 2'd2:    n = (23'(x) << 5)  + 23'd1664; ## 2'd2:    n = (23'(x) << 5)  + 23'd1665; ## Compress_5 lech
+o4 ## rtl/codec/mk_codec.sv ## && (big != 4'd0); ## && big[0]; ## err chi xet lan 0
+o5 ## rtl/codec/mk_codec.sv ## 2'd1:    begin d4 = 7'd44; nbeat = 7'd88; end ## 2'd1:    begin d4 = 7'd44; nbeat = 7'd87; end ## so nhip d = 11 sai
+o6 ## rtl/codec/mk_codec.sv ## default: enc_y = {44'd0, y[3][0], y[2][0], y[1][0], y[0][0]}; ## default: enc_y = {44'd0, y[3][0], y[2][0], y[0][0], y[1][0]}; ## ByteEncode_1 dao bit
+s1 ## rtl/sample_cbd2/mk_sample_cbd2.sv ## if (a >= b) return ## if (a > b) return ## CBD a = b cho q
+s2 ## rtl/sample_cbd2/mk_sample_cbd2.sv ## assign w0_w     = {iw_q, half_q}; ## assign w0_w     = {iw_q, ~half_q}; ## dao nua word
+s3 ## rtl/sample_cbd2/mk_sample_cbd2.sv ## (!hv_q || half_q); ## (!hv_q); ## nhan word cham hon (thoi gian)
+s4 ## rtl/sample_ntt/mk_sample_ntt.sv ## assign acc1 = ext && (d1 < 12'(Q)); ## assign acc1 = ext && (d1 <= 12'(Q)); ## nhan d1 = q
+s5 ## rtl/sample_ntt/mk_sample_ntt.sv ## assign d2   = {bb_q[23:16], bb_q[15:12]}; ## assign d2   = {bb_q[23:16], bb_q[11:8]}; ## tach d2 sai nibble
+s6 ## rtl/sample_ntt/mk_sample_ntt.sv ## (acc1 ? (jcnt_q != 9'd255) : 1'b1) ## (acc1 ? 1'b1 : 1'b1) ## nhan he so thu 257
+r1 ## rtl/regfile/mk_regfile.sv ## if (!rst_n || clr) begin ## if (!rst_n) begin ## clr khong xoa regfile (S7)
+x1 ## rtl/c_buf/mk_c_buf.sv ## neq_q <= neq_q | (cmp_d_q != rd); ## neq_q <= (cmp_d_q != rd); ## neq khong giu (chi word cuoi)
+x2 ## rtl/c_buf/mk_c_buf.sv ## cp_q    <= cp_q + 1'b1; ## cp_q    <= cp_q; ## so moi word voi c[0]
+e1 ## rtl/clear_eng/mk_clear_eng.sv ## assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_DEPTH); ## assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_DEPTH - 1); ## khong xoa word cuoi c_buf (S7)
+t1 ## rtl/mlkem_top/mk_mlkem_top.sv ## SQ_CBD:  kc_sq_ready = cbd_in_ready; ## SQ_CBD:  kc_sq_ready = hif_sq_ready; ## mux luong vat: ready sai khoi
+t2 ## rtl/mlkem_top/mk_mlkem_top.sv ## p_r0_en = c_r0_en;  p_r0_slot = c_r0_slot; ## p_r0_en = c_r0_en;  p_r0_slot = a_r0_slot; ## mux poly_mem: codec doc slot cua poly_alu

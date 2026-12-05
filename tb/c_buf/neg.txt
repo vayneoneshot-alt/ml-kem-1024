@@ -1,0 +1,6 @@
+# Loi co y cho c_buf: "+plusarg|chuoi phai co trong log"
+# Tran con tro: assertion cua c_buf hoac cua RAM (ngoai dia chi) bao truoc tuy trinh mo phong
++neg_wr_ovf|ASSERT
++neg_cmp_ovf|ASSERT
++neg_m2|ASSERT M2
++neg_tb|SAI: neq

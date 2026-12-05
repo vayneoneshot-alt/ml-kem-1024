@@ -1,0 +1,2 @@
+# Loi co y cho bf_unit: "+plusarg|chuoi phai co trong log"
++neg_tb|SAI: LAT=0

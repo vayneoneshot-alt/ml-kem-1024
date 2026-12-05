@@ -1,0 +1,3 @@
+# Loi co y cho ctrl: "+plusarg|chuoi phai co trong log"
++neg_tb|SAI:
++neg_late|ASSERT ctrl: done

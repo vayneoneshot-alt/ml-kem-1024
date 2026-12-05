@@ -1,0 +1,5 @@
+# Loi co y cho poly_alu: "+plusarg|chuoi phai co trong log"
++neg_data|SAI:
++neg_time|SAI:
++neg_a4|ASSERT A4
++neg_busy|ASSERT poly_alu: start

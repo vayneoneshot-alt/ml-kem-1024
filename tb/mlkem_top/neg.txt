@@ -1,0 +1,8 @@
+# loi co y: sua dap an trong testbench, moi bai phai bi bat
++neg_out|nhip ra 1183
++neg_st|status = 0, ky vong 1
++neg_nin|core nhan nhip vao thua
++neg_clr +rst_test +max=1|tu xoa 513 chu ky, ky vong 512
++neg_ram +rst_test +max=1|poly_mem bank
++neg_s5 +s5=1 +only=acvp-dec-96|LOI S5
++neg_clean +rst_test +rst_at=5000 +max=1|S7: regfile

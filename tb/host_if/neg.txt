@@ -1,0 +1,4 @@
+# Loi co y cho host_if: "+plusarg|chuoi phai co trong log"
++neg_tb|SAI:
++neg_busy|ASSERT host_if: lenh moi
++neg_n|ASSERT host_if: REG/KOUT/HCMP

@@ -1,0 +1,17 @@
++incdir+rtl/gen
+rtl/pkg/mk_pkg.sv
+rtl/common/mk_ram_1r1w.sv
+rtl/poly_mem/mk_poly_mem.sv
+rtl/c_buf/mk_c_buf.sv
+rtl/clear_eng/mk_clear_eng.sv
+rtl/mmul/mk_mmul.sv
+rtl/bf_unit/mk_bf_unit.sv
+rtl/poly_alu/mk_poly_alu.sv
+rtl/keccak/mk_keccak.sv
+rtl/sample_cbd2/mk_sample_cbd2.sv
+rtl/sample_ntt/mk_sample_ntt.sv
+rtl/codec/mk_codec.sv
+rtl/regfile/mk_regfile.sv
+rtl/host_if/mk_host_if.sv
+rtl/ctrl/mk_ctrl.sv
+rtl/mlkem_top/mk_mlkem_top.sv

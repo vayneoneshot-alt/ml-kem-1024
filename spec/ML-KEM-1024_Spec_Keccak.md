@@ -1,0 +1,201 @@
+# ML-KEM-1024 Core — Spec khối Keccak
+
+| Mục | Nội dung |
+| :--- | :--- |
+| Phiên bản | v0.2 |
+| Ngày | 2026-12-04 |
+| Module RTL | `keccak` |
+| Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.5, 5.5) |
+| Quyết định | D6 (một lõi dùng chung), D7 (1 vòng/chu kỳ), D23 |
+| Chuẩn | FIPS 202 (Keccak-p[1600,24], SHA3, SHAKE), FIPS 203 Mục 4.1 |
+
+---
+
+## 1. Chức năng
+
+Một lõi sponge Keccak-f[1600] duy nhất phục vụ mọi hàm băm của ML-KEM-1024:
+
+| Hàm FIPS 203 | Hàm FIPS 202 | `kmode` | Rate | Rate (word 32 bit) | Suffix | Độ dài ra |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| G | SHA3-512 | `2'd0` | 72 B | 18 | `0x06` | 64 B (16 word) |
+| H | SHA3-256 | `2'd1` | 136 B | 34 | `0x06` | 32 B (8 word) |
+| J, PRF | SHAKE256 | `2'd2` | 136 B | 34 | `0x1F` | J: 32 B; PRF: 128 B |
+| XOF | SHAKE128 | `2'd3` | 168 B | 42 | `0x1F` | Không giới hạn (luồng) |
+
+**Phân chia trách nhiệm (trả lời Spec_Top mục 4.5):**
+
+| Việc | Ai làm |
+| :--- | :--- |
+| Byte phụ của đầu vào: `0x04` (G trong KeyGen), `j ‖ i` (XOF), `N` (PRF) | Microcode, lệnh `KIMM` (spec Ctrl/Mem/HostIF): đưa vào như một word cuối có 1–2 byte |
+| Suffix miền và padding `pad10*1` | **Keccak** (khối này), tự động khi nhận word cuối |
+| Độ dài đầu ra | Khối tiêu thụ tự đếm; Keccak chỉ xuất luồng word |
+| So `H(ek)` với `h` (Decaps) | Keccak squeeze 8 word ra; đích `HCMP` của byte mover so với `regfile.h` |
+
+Mọi đầu vào ML-KEM-1024 đều có độ dài $4a + b$ byte với $b \in \{0, 1, 2\}$, nên giao tiếp 32 bit chỉ cần cho phép word **cuối** ngắn hơn 4 byte.
+
+---
+
+## 2. Giao diện
+
+| Cổng | Hướng | Độ rộng | Mô tả |
+| :--- | :---: | :---: | :--- |
+| `clk`, `rst_n` | in | 1 | Theo Spec_Top mục 9 |
+| `clr` | in | 1 | Xung xóa đồng bộ: trạng thái 1600 bit ← 0, về `IDLE` |
+| `init` | in | 1 | Xung khởi tạo: trạng thái ← 0, chốt `kmode`, `pos ← 0`, vào `ABSORB` |
+| `kmode` | in | 2 | Chế độ (bảng mục 1), đọc khi `init = 1` |
+| `ab_data` | in | 32 | Word hấp thụ, little-endian: byte `t` ở `ab_data[8t+7:8t]` |
+| `ab_nb` | in | 3 | Số byte hợp lệ của word, `1..4`; chỉ được `< 4` khi `ab_last = 1`. Byte không hợp lệ phải bằng 0 |
+| `ab_last` | in | 1 | Word cuối của thông điệp |
+| `ab_valid` | in | 1 | Có word hấp thụ |
+| `ab_ready` | out | 1 | Keccak nhận word |
+| `sq_data` | out | 32 | Word đầu ra, cùng quy ước byte |
+| `sq_valid` | out | 1 | Có word đầu ra |
+| `sq_ready` | in | 1 | Khối tiêu thụ nhận word |
+
+Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 3.4. **Quy tắc ổn định:** `ab_ready` và `sq_valid` chỉ được hạ ngay sau một lần truyền (hoặc khi `init`/`clr`), không bao giờ tự hạ khi chưa có truyền. Byte mover dựa vào quy tắc này để giữ `out_valid` ổn định (Spec_Top BP3).
+
+---
+
+## 3. Trạng thái và ánh xạ byte
+
+- Trạng thái `A[x][y]`, $x, y \in 0..4$, mỗi lane 64 bit. Lane số `L = x + 5y`.
+- Byte thứ `i` của chuỗi trạng thái (FIPS 202, `S[8i .. 8i+7]`) nằm ở lane `L = i / 8`, bit `8·(i mod 8)` trở lên (little-endian trong lane).
+- Word 32 bit số `wi` (byte `4wi .. 4wi+3`) nằm ở lane `L = wi / 2`; `wi` chẵn → `lane[31:0]`, `wi` lẻ → `lane[63:32]`.
+- Thanh ghi:
+
+| Thanh ghi | Độ rộng | Ý nghĩa |
+| :--- | :---: | :--- |
+| `A` | 1600 | Trạng thái |
+| `kmode_q` | 2 | Chế độ đã chốt |
+| `pos` | 6 | Chỉ số word trong block hiện tại, `0 .. R−1` (`R` = rate tính bằng word) |
+| `rnd` | 5 | Bộ đếm vòng `0 .. 23` |
+| `phase` | 3 | `IDLE`, `ABSORB`, `PAD`, `PERM`, `SQUEEZE` |
+| `pad_*` | — | Vị trí suffix còn chờ XOR và cờ "cần permutation trước khi pad" |
+
+`rst_n = 0` và `clr = 1` đều đưa mọi thanh ghi về 0 và `phase ← IDLE` (Spec_Top mục 9, S7).
+
+---
+
+## 4. Hành vi
+
+### 4.1. Hấp thụ
+- `ab_ready = 1` khi và chỉ khi `phase = ABSORB`.
+- Khi nhận word (không phải word cuối, `ab_nb = 4`): `A[word pos] ^= ab_data`; `pos ← pos + 1`. Nếu `pos + 1 = R`: `pos ← 0`, chuyển `PERM`, sau 24 chu kỳ quay lại `ABSORB`.
+- Khi nhận word cuối (`ab_last = 1`), gọi `nb = ab_nb`:
+  1. XOR dữ liệu vào word `pos`. Nếu `nb < 4`, **cùng chu kỳ** XOR suffix vào byte `nb` của word đó.
+  2. Nếu `nb = 4`: suffix thuộc word `pos + 1`. Nếu `pos + 1 = R` (block vừa đầy), chạy `PERM` trước rồi suffix vào word 0 của block mới.
+  3. Pha `PAD`: XOR suffix (nếu chưa XOR ở bước 1), rồi XOR `0x80` vào byte 3 của word `R − 1`. Mỗi XOR một chu kỳ. Nếu suffix và `0x80` rơi vào cùng byte, kết quả là `suffix ^ 0x80` (tự nhiên do XOR).
+  4. `PERM` 24 chu kỳ, rồi `pos ← 0`, `phase ← SQUEEZE`.
+
+> Ghi chú: với các đầu vào của ML-KEM-1024 (mục 6) không có trường hợp block đầy đúng ở word cuối, nhưng RTL **PHẢI** xử lý đúng trường hợp này để khối dùng chung được cho mọi độ dài.
+
+### 4.2. Vắt (squeeze)
+- `sq_valid = 1` khi và chỉ khi `phase = SQUEEZE`; `sq_data` = word `pos` của trạng thái.
+- Khi truyền: `pos ← pos + 1`. Nếu `pos + 1 = R`: `PERM` 24 chu kỳ, `pos ← 0`, quay lại `SQUEEZE`.
+- Keccak không biết độ dài đầu ra. Khối tiêu thụ dừng bằng cách hạ `sq_ready`; microcode kết thúc phiên bằng `init` (phiên mới) hoặc `clr`.
+- Với G và H, microcode **KHÔNG ĐƯỢC** vắt quá 16 word (G) hoặc 8 word (H). Assertion ở byte mover.
+
+### 4.3. Permutation Keccak-f[1600]
+Mỗi chu kỳ trong `PERM` tính một vòng `Rnd(A, rnd)` tổ hợp và ghi lại `A`; sau vòng `rnd = 23` thoát `PERM`. Với `x, y` lấy mod 5, phép quay `ROT` sang trái trong lane 64 bit:
+
+| Bước | Công thức |
+| :--- | :--- |
+| θ | `C[x] = A[x][0] ^ A[x][1] ^ A[x][2] ^ A[x][3] ^ A[x][4]`; `D[x] = C[x−1] ^ ROT(C[x+1], 1)`; `A[x][y] ^= D[x]` |
+| ρ, π | `B[y][2x+3y] = ROT(A[x][y], r[x][y])` |
+| χ | `A[x][y] = B[x][y] ^ (~B[x+1][y] & B[x+2][y])` |
+| ι | `A[0][0] ^= RC[rnd]` |
+
+**Độ quay `r[x][y]`:**
+
+| | x=0 | x=1 | x=2 | x=3 | x=4 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| y=0 | 0 | 1 | 62 | 28 | 27 |
+| y=1 | 36 | 44 | 6 | 55 | 20 |
+| y=2 | 3 | 10 | 43 | 25 | 39 |
+| y=3 | 41 | 45 | 15 | 21 | 8 |
+| y=4 | 18 | 2 | 61 | 56 | 14 |
+
+**Hằng vòng `RC[0..23]`:**
+
+| rnd | RC | rnd | RC |
+| :---: | :--- | :---: | :--- |
+| 0 | `64'h0000000000000001` | 12 | `64'h000000008000808B` |
+| 1 | `64'h0000000000008082` | 13 | `64'h800000000000008B` |
+| 2 | `64'h800000000000808A` | 14 | `64'h8000000000008089` |
+| 3 | `64'h8000000080008000` | 15 | `64'h8000000000008003` |
+| 4 | `64'h000000000000808B` | 16 | `64'h8000000000008002` |
+| 5 | `64'h0000000080000001` | 17 | `64'h8000000000000080` |
+| 6 | `64'h8000000080008081` | 18 | `64'h000000000000800A` |
+| 7 | `64'h8000000000008009` | 19 | `64'h800000008000000A` |
+| 8 | `64'h000000000000008A` | 20 | `64'h8000000080008081` |
+| 9 | `64'h0000000000000088` | 21 | `64'h8000000000008080` |
+| 10 | `64'h0000000080008009` | 22 | `64'h0000000080000001` |
+| 11 | `64'h000000008000000A` | 23 | `64'h8000000080008008` |
+
+### 4.4. Sơ đồ trạng thái
+```text
+          init                 word cuối
+ IDLE ──────────► ABSORB ───────────────► PAD ──► PERM ──► SQUEEZE
+  ▲                │  ▲  block đầy                 (24)      │  ▲
+  │ clr/rst_n      ▼  │                                      ▼  │ hết block
+  └──────────── PERM (24) ◄── (cùng khối PERM)          PERM (24)
+```
+`init` ở bất kỳ pha nào đưa về `ABSORB` với trạng thái 0.
+
+---
+
+## 5. Thời gian
+
+| Thao tác | Số chu kỳ |
+| :--- | :--- |
+| Hấp thụ 1 word | 1 (khi `ab_valid`) |
+| Pha `PAD` | 1–2 |
+| Permutation | 24 |
+| Vắt 1 word | 1 (khi `sq_ready`) |
+
+Thời gian Keccak chỉ phụ thuộc độ dài thông điệp và nhịp của nguồn/đích, **không phụ thuộc giá trị dữ liệu** (D23).
+
+**Thời gian của RTL (P2.5)**, khi nguồn luôn có word (`ab_valid = 1`): gọi chu kỳ có `init = 1` là chu kỳ 0, thông điệp n word, word cuối nb byte. Chu kỳ 1 là `ABSORB`; mỗi word mất 1 chu kỳ, cộng 24 sau mỗi word làm đầy block (trừ word cuối). Sau word cuối:
+
+| Word cuối | Thêm trước `PERM` cuối |
+| :--- | :--- |
+| nb < 4 (suffix XOR cùng chu kỳ) | `PAD` 1 chu kỳ (chỉ `0x80`) |
+| nb = 4, block chưa đầy | `PAD` 2 chu kỳ (suffix, rồi `0x80`) |
+| nb = 4, block vừa đầy | `PERM` 24, rồi `PAD` 2 chu kỳ |
+
+Sau đó `PERM` 24 chu kỳ, rồi `sq_valid = 1`. Ví dụ H(ek): 392 word, 11 block đầy, word cuối nb = 4 ở pos 17: `sq_valid` lên ở chu kỳ 392 + 11·24 + 2 + 24 + 1 = 683. Testbench kiểm công thức này trên mọi bài có nhịp đều.
+
+---
+
+## 6. Các phiên băm trong ML-KEM-1024
+
+| Phiên | Đầu vào (byte) | Word hấp thụ | Permutation khi hấp thụ + cuối | Word vắt |
+| :--- | :--- | :---: | :---: | :---: |
+| G(d ‖ 0x04) — KeyGen | 32 + 1 | 8 + `KIMM` 1 B | 0 + 1 | 16 |
+| G(m ‖ h) — Encaps, Decaps | 64 | 16 (`last` ở word 16) | 0 + 1 | 16 |
+| H(ek) | 1568 | 392 | 11 + 1 | 8 |
+| J(z ‖ c) | 1600 | 400 | 11 + 1 | 8 |
+| PRF(σ/r, N) | 32 + 1 | 8 + `KIMM` 1 B | 0 + 1 | 32 (128 B, trong 1 block) |
+| XOF(ρ, a, b) | 32 + 2 | 8 + `KIMM` 2 B | 0 + 1 | ~118 trung bình (≈ 2,8 block), không giới hạn |
+
+Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_ready` 24 chu kỳ, kéo theo `in_ready = 0` (Spec_Top BP1).
+
+---
+
+## 7. Yêu cầu và assertion
+
+| Mã | Yêu cầu |
+| :--- | :--- |
+| K1 | `ab_nb < 4` chỉ khi `ab_last = 1`; các byte không hợp lệ của `ab_data` bằng 0 |
+| K2 | Không có truyền `ab_*` khi `phase ≠ ABSORB`; không có truyền `sq_*` khi `phase ≠ SQUEEZE` |
+| K3 | `ab_ready`, `sq_valid` chỉ hạ ngay sau một lần truyền hoặc khi `init`/`clr` (quy tắc ổn định) |
+| K4 | Sau `clr` hoặc `rst_n`, `A = 0` |
+| K5 | Không có nhánh phụ thuộc giá trị `A` hoặc `ab_data` |
+
+---
+
+## 8. Nhật ký thay đổi
+| Phiên bản | Ngày | Nội dung |
+| :--- | :--- | :--- |
+| v0.1 | 2026-12-03 | Bản nháp đầu |
+| v0.2 | 2026-12-04 | P2.5: RTL `rtl/keccak/mk_keccak.sv` (trạng thái 1600 bit phẳng, một vòng tổ hợp/chu kỳ). Mục 5: thời gian chính xác của RTL. Kiểm: CAVP SHA3-256/512, SHAKE128/256 + bài theo cách core dùng (3598 bài; bỏ 4 bài 0 byte vì giao diện chỉ nhận `ab_nb` 1..4, ML-KEM không băm chuỗi rỗng), nhịp đều và ngẫu nhiên, `init` giữa phiên, `clr` giữa `PERM`. Giao diện và hành vi không đổi |

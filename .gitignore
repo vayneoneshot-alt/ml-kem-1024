@@ -1,0 +1,17 @@
+build/
+obj_dir/
+*.vcd
+*.fst
+*.vvp
+*.log
+__pycache__/
+*.pyc
+.venv/
+backup_latex/
+.claude/settings.local.json
+vectors/upstream/nist-cavp/extracted/
+# bo vector sinh ra (scripts/gen_vectors.py; SHA-256 ghi trong vectors/MANIFEST.md)
+vectors/**/cases.vec
+vectors/**/skipped.txt
+vectors/trace/
+vectors/**/trace.vec

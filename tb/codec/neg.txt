@@ -1,0 +1,4 @@
+# Loi co y cho codec: "+plusarg|chuoi phai co trong log"
++neg_tb|SAI:
++neg_restart|ASSERT codec: start
++neg_cop|ASSERT codec: cop

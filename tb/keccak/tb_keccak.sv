@@ -1,0 +1,186 @@
+// Kiem keccak (P2.5, spec Keccak) voi bo vectors/block/keccak/cases.vec
+// (NIST CAVP SHA3-256/512, SHAKE128/256 + bai theo cach core dung; dap an hashlib).
+// - Bai chan: ab_valid / sq_ready luon 1, kiem so chu ky tu init toi sq_valid dau tien
+//   dung bang thoi gian spec muc 5 (hap thu 1/word, PERM 24, PAD 1-2).
+// - Bai le: ab_valid, sq_ready bat tat ngau nhien.
+// - Vat nhieu block (SHAKE do dai ra lon), word cuoi 1-4 byte, block day o word cuoi.
+// - init giua phien (ABSORB, SQUEEZE, PERM), clr giua PERM -> A = 0 (K4), IDLE.
+// - Bai do dai 0 byte bi bo: giao dien chi nhan ab_nb 1..4 (core khong bam chuoi rong).
+// Loi co y (tb/keccak/neg.txt): +neg_tb, +neg_k1
+module tb_keccak;
+    import mk_pkg::*;
+
+    logic       clk = 1'b0, rst_n = 1'b0, clr = 1'b0, init = 1'b0;
+    logic [1:0] kmode = '0;
+    beat_t      ab_data = '0;
+    logic [2:0] ab_nb = 3'd4;
+    logic       ab_last = 1'b0, ab_valid = 1'b0, ab_ready;
+    beat_t      sq_data;
+    logic       sq_valid, sq_ready = 1'b0;
+
+    mk_keccak dut (.*);
+
+    always #5 clk = ~clk;
+
+    int errors = 0, checks = 0, n_case = 0, n_skip = 0, n_timed = 0, n_multi = 0;
+    bit neg_tb = 1'b0;
+
+    task automatic fail(input string what);
+        errors++;
+        if (errors < 20) $display("SAI: %s", what);
+    endtask
+
+    function automatic int rate_w(input int km);
+        return (km == 0) ? 18 : (km == 3) ? 42 : 34;
+    endfunction
+
+    // so chu ky tu init (chu ky 0) toi sq_valid dau tien khi ab_valid luon 1 (spec muc 5)
+    function automatic int exp_first(input int km, input int nbytes);
+        int nw, rw, pos, t, nb;
+        nw = (nbytes + 3) / 4;
+        rw = rate_w(km);
+        nb = nbytes - 4 * (nw - 1);
+        t = 1;                     // chu ky sau init: ABSORB
+        pos = 0;
+        for (int i = 0; i < nw - 1; i++) begin
+            t += 1;
+            if (pos + 1 == rw) begin t += 24; pos = 0; end else pos++;
+        end
+        t += 1;                    // word cuoi
+        if (nb < 4)              t += 1;          // PAD: 0x80
+        else if (pos + 1 == rw)  t += 24 + 2;     // PERM, PAD suffix + 0x80
+        else                     t += 2;
+        t += 24;                   // PERM cuoi
+        return t;                  // chu ky (tinh tu init = 0) co sq_valid = 1 dau tien
+    endfunction
+
+    beat_t inw [], outw [];
+
+    // chay mot bai: tra ve so chu ky tu init toi sq_valid dau tien
+    task automatic run_case(input int km, input int nin, input int nout, input bit gaps, input string nm);
+        int nw, nwo, t, t_first, k;
+        bit first;
+        nw = (nin + 3) / 4;
+        nwo = (nout + 3) / 4;
+        kmode = 2'(km);
+        init = 1'b1;
+        @(negedge clk);
+        init = 1'b0;
+        t = 1; t_first = -1;
+        // hap thu
+        k = 0;
+        while (k < nw) begin
+            ab_valid = gaps ? 1'($urandom % 3 != 0) : 1'b1;
+            ab_data  = inw[k];
+            ab_last  = (k == nw - 1);
+            ab_nb    = ab_last ? 3'(nin - 4 * (nw - 1)) : 3'd4;
+            #1;
+            if (ab_valid && ab_ready) k++;
+            @(negedge clk); t++;
+        end
+        ab_valid = 1'b0; ab_last = 1'b0; ab_nb = 3'd4; ab_data = '0;
+        // vat
+        k = 0; first = 1'b1;
+        while (k < nwo) begin
+            sq_ready = gaps ? 1'($urandom % 3 != 0) : 1'b1;
+            #1;
+            if (sq_valid && first) begin t_first = t; first = 1'b0; end
+            if (sq_valid && sq_ready) begin
+                beat_t m, e;
+                int vb;
+                vb = (k == nwo - 1) ? nout - 4 * k : 4;
+                m = (vb == 4) ? 32'hFFFF_FFFF : (32'h1 << (8 * vb)) - 1;
+                e = outw[k] ^ (neg_tb && n_case == 3 && k == 0 ? 32'h1 : 32'h0);
+                checks++;
+                if ((sq_data & m) !== (e & m))
+                    fail($sformatf("%s word %0d: %h, ky vong %h", nm, k, sq_data, e));
+                k++;
+            end
+            @(negedge clk); t++;
+            if (t > 200000) begin fail($sformatf("%s: treo", nm)); break; end
+        end
+        sq_ready = 1'b0;
+        if (!gaps) begin
+            checks++;
+            n_timed++;
+            if (t_first != exp_first(km, nin))
+                fail($sformatf("%s: sq_valid dau o chu ky %0d, ky vong %0d", nm, t_first, exp_first(km, nin)));
+        end
+        if (nwo > rate_w(km)) n_multi++;
+        n_case++;
+    endtask
+
+    task automatic suite();
+        int fd, r, km, nin, nout, ni, no, idx;
+        byte ch;
+        string line;
+        reg [8*64-1:0] nm;
+        beat_t tw;
+        fd = $fopen("vectors/block/keccak/cases.vec", "r");
+        if (fd == 0) $fatal(1, "khong mo duoc vectors/block/keccak/cases.vec");
+        idx = 0;
+        while (!$feof(fd)) begin
+            r = $fscanf(fd, " %c", ch);
+            if (r != 1) break;
+            if (ch == "#") begin r = $fgets(line, fd); continue; end
+            r = $fscanf(fd, " %d %d %d %d %d %s", km, nin, nout, ni, no, nm);
+            inw = new[ni + 1]; outw = new[no + 1];
+            // doc qua bien tam (Icarus khong $fscanf thang vao phan tu mang dong)
+            for (int i = 0; i < ni; i++) begin r = $fscanf(fd, " %h", tw); inw[i] = tw; end
+            for (int i = 0; i < no; i++) begin r = $fscanf(fd, " %h", tw); outw[i] = tw; end
+            if (nin == 0) begin n_skip++; idx++; continue; end
+            run_case(km, nin, nout, idx % 2 == 1, $sformatf("%0s", nm));
+            idx++;
+        end
+        $fclose(fd);
+    endtask
+
+    // ab_ready / sq_valid khong duoc ha khi chua truyen (K3) - theo doi them o TB
+    initial begin
+        neg_tb = $test$plusargs("neg_tb");
+        repeat (3) @(negedge clk);
+        checks++;
+        if (ab_ready !== 1'b0 || sq_valid !== 1'b0 || dut.a_q !== '0) fail("trang thai reset");
+        rst_n = 1'b1;
+        @(negedge clk);
+
+        if ($test$plusargs("neg_k1")) begin
+            kmode = 2'd1; init = 1'b1; @(negedge clk); init = 1'b0;
+            ab_valid = 1'b1; ab_data = 32'h0000_ff12; ab_nb = 3'd1; ab_last = 1'b1;   // byte 1 khac 0
+            @(negedge clk);
+        end
+
+        suite();
+
+        // ---- init giua phien va clr giua PERM
+        inw = new[40]; outw = new[40];
+        for (int i = 0; i < 40; i++) inw[i] = $urandom;
+        kmode = 2'd3; init = 1'b1; @(negedge clk); init = 1'b0;
+        ab_valid = 1'b1; ab_nb = 3'd4; ab_last = 1'b0;
+        for (int i = 0; i < 10; i++) begin ab_data = inw[i]; @(negedge clk); end   // dang ABSORB
+        ab_valid = 1'b0;
+        // init lai: phai cho ket qua nhu phien moi (dung bai SHA3-256 "abc")
+        inw[0] = 32'h00636261;
+        outw[0] = 32'ha75d983a; outw[1] = 32'hb225e24f; outw[2] = 32'h2d175c04; outw[3] = 32'hbd90d36b;
+        outw[4] = 32'h6e085f85; outw[5] = 32'h5b529d3e; outw[6] = 32'h45e2bf46; outw[7] = 32'h32154311;
+        run_case(1, 3, 32, 1'b0, "init-giua-absorb");
+        // dang SQUEEZE (con du lieu) -> init -> phien moi
+        run_case(1, 3, 32, 1'b0, "init-giua-squeeze");
+        // clr giua PERM
+        kmode = 2'd2; init = 1'b1; @(negedge clk); init = 1'b0;
+        ab_valid = 1'b1; ab_data = 32'h1234_5678; ab_nb = 3'd4; ab_last = 1'b1;
+        @(negedge clk);
+        ab_valid = 1'b0; ab_last = 1'b0;
+        repeat (10) @(negedge clk);
+        clr = 1'b1; @(negedge clk); clr = 1'b0;
+        checks++;
+        if (dut.a_q !== '0 || ab_ready !== 1'b0 || sq_valid !== 1'b0) fail("clr: A != 0 hoac chua ve IDLE (K4)");
+        run_case(1, 3, 32, 1'b1, "sau-clr");
+
+        if (errors == 0)
+            $display("TB PASS (%0d kiem, %0d bai, %0d kiem thoi gian, %0d bai vat nhieu block, bo %0d bai 0 byte)",
+                     checks, n_case, n_timed, n_multi, n_skip);
+        else $fatal(1, "%0d loi / %0d kiem", errors, checks);
+        $finish;
+    end
+endmodule
