@@ -2,7 +2,7 @@
 
 Lõi SystemVerilog thực hiện trọn vẹn ba phép của ML-KEM-1024: KeyGen, Encaps và Decaps, gồm cả băm, lấy mẫu, NTT, nén và đóng gói, kiểm tra đầu vào và biến đổi FO. Không cần CPU chạy phần mềm ML-KEM.
 
-> **Đây là dự án học tập.** Lõi mới được kiểm bằng mô phỏng và tổng hợp generic, chưa chạy trên FPGA hay ASIC, chưa được đánh giá an toàn độc lập. Không dùng cho sản phẩm.
+> **Đây là dự án học tập.** Lõi mới được kiểm bằng mô phỏng và tổng hợp logic (chưa layout), chưa chạy trên FPGA hay ASIC, chưa được đánh giá an toàn độc lập. Không dùng cho sản phẩm.
 
 ## Đặc điểm
 
@@ -44,7 +44,18 @@ Số chu kỳ khi luồng không ngắt quãng (đo trên Verilator, chi tiết 
 | Encaps | 11 377 – 11 554 |
 | Decaps | 14 574 – 14 751 |
 
-Tổng hợp bằng Yosys generic (không PDK): 207 764 cell, 67 092 bit flip-flop (trong đó 61 824 bit là mảng RAM chưa thay bằng macro), không latch, không vòng tổ hợp, đường logic dài nhất 65 cell. Các số này **không** cho biết diện tích, tần số hay công suất.
+Tổng hợp cả lõi với thư viện cell FreePDK45 / Nangate45 (góc typical 1,1 V, 25 °C), Yosys và OpenSTA:
+
+| Chỉ số | Giá trị |
+| :--- | ---: |
+| Diện tích logic, không tính RAM | 98 725 µm² (123,7 kGE) |
+| Diện tích RAM dựng bằng flip-flop (thư viện không có SRAM) | 520 525 µm² |
+| Diện tích tổng | 619 250 µm² (776,0 kGE) |
+| Flip-flop | 67 044 (trong đó 61 824 là mảng RAM) |
+| Latch, vòng tổ hợp | 0, 0 |
+| Đường dài nhất | 3,217 ns, ước tính 310,8 MHz |
+
+Đây là ước tính **trước layout** (không có trễ dây và cây clock), một góc duy nhất; chưa đo công suất. Chi tiết theo khối: [`syn/report.md`](syn/report.md).
 
 ## Cấu trúc thư mục
 
@@ -65,6 +76,7 @@ Dự án được phát triển trên Windows với WSL:
 - **Windows:** Python 3, dùng để sinh vector và chạy mô hình.
 - **WSL (Ubuntu 22.04):** [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build) giải nén ở `~/oss-cad-suite` (hoặc đặt biến `OSS_CAD`). Bản đã dùng: Verilator 5.029, Icarus 13, Yosys 0.46, sv2v 0.0.13, GTKWave 3.4. [sv2v](https://github.com/zachjs/sv2v) cài riêng, đặt trong `/usr/local/bin` hoặc `PATH`.
 - **kyber-py** (đáp án tham chiếu, không nằm trong repo): lấy commit ghi trong [`REFERENCES.md`](REFERENCES.md), đặt ở `../golden_model/kyber-py` hoặc trỏ bằng biến môi trường `KYBER_PY`.
+- **Tổng hợp với thư viện cell (`synpdk`):** cần thêm OpenSTA và file `NangateOpenCellLibrary_typical.lib`. Thư viện có bản quyền nên không nằm trong repo; mặc định đặt ở `~/pdk/freepdk45/` hoặc trỏ bằng biến `LIBERTY`.
 
 File vector `cases.vec` không nằm trong git. Sau khi clone, sinh chúng một lần từ PowerShell, ở thư mục gốc dự án:
 
@@ -100,7 +112,7 @@ Các lệnh trực tiếp:
 .\scripts\run.ps1 syn mlkem_top
 ```
 
-Mọi tùy chọn: [`scripts/HUONG_DAN.md`](scripts/HUONG_DAN.md).
+Hướng dẫn chạy menu và tổng hợp với thư viện cell: [`scripts/HUONG_DAN.md`](scripts/HUONG_DAN.md). Tùy chọn khác ghi ở đầu mỗi script trong `scripts/`.
 
 ## Kiểm chứng
 

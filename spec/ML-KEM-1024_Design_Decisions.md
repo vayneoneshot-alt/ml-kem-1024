@@ -3,7 +3,7 @@
 > **Mục đích:** ghi lại các lựa chọn thiết kế và lý do, làm nguyên liệu để viết spec RTL.  
 > **Quy ước trạng thái:** `ĐÃ CHỌN` = đã quyết định · `CHƯA QUYẾT` = còn mở · `ĐỀ XUẤT` = có gợi ý nhưng chưa chốt.  
 > **Cơ sở lý thuyết:** `ML-KEM-1024_01_KeyGen.md`, `ML-KEM-1024_02_Encaps.md`, `ML-KEM-1024_03_Decaps.md`, FIPS 203 (`01_NIST_FIPS203.pdf`).  
-> **Cập nhật lần cuối:** 2026-12-04
+> **Cập nhật lần cuối:** 2026-12-05
 
 ---
 
@@ -28,7 +28,7 @@
 | D2 | Mức tích hợp | Full hardware |
 | D3 | Điều khiển | Microcoded sequencer |
 | D4 | Phạm vi tham số | Chỉ ML-KEM-1024 |
-| D5 | Nền tảng | Chỉ mô phỏng + tổng hợp Yosys generic |
+| D5 | Nền tảng | Chỉ mô phỏng + tổng hợp logic (Yosys; số chính thức với Nangate45) |
 | D6 | Keccak | Một lõi dùng chung cho G, H, J, PRF, XOF |
 | D7 | Keccak tốc độ | 1 vòng/chu kỳ (24 chu kỳ/permutation) |
 | D8 | Butterfly | 4 butterfly unit (kiểm độc lập trước khi ghép, xem D26) |
@@ -94,8 +94,8 @@ ROM chương trình + sequencer đọc/giải mã lệnh, điều phối các kh
 ### D4. Phạm vi tham số: chỉ ML-KEM-1024 — `ĐÃ CHỌN`
 Tham số cố định: $n=256$, $q=3329$, $k=4$, $\eta_1=\eta_2=2$, $d_u=11$, $d_v=5$. Chỉ cần sampler `CBD_2`, codec cho $d \in \{1, 5, 11, 12\}$.
 
-### D5. Nền tảng: chỉ mô phỏng + Yosys generic — `ĐÃ CHỌN`
-Chưa nhắm FPGA/ASIC cụ thể. Số liệu tổng hợp là số cell/FF chung của Yosys, không có diện tích, timing, công suất thật.
+### D5. Nền tảng: chỉ mô phỏng + tổng hợp logic — `ĐÃ CHỌN`
+Chưa nhắm FPGA/ASIC cụ thể. Ban đầu số liệu tổng hợp là số cell/FF chung của Yosys. **Cập nhật 2026-12-05:** số chính thức là kết quả với thư viện FreePDK45 / Nangate45 (diện tích, tần số ước tính trước layout; chưa có công suất).
 - **Hệ quả:** RTL viết trung lập công nghệ (không dùng primitive của FPGA hay macro ASIC).
 
 ### D6. Keccak: một lõi dùng chung — `ĐÃ CHỌN`
@@ -223,7 +223,7 @@ Sau KeyGen/Encaps/Decaps (kể cả khi kết thúc do lỗi): xóa bộ nhớ �
 - **Hệ quả tốt:** vì so `c` bằng bản đã lưu, Decaps không cần giữ $\mathbf{u}'$ sau khi giải mã; NTT của $\mathbf{u}'$ làm tại chỗ được, tiết kiệm 4 slot.
 
 ### D25. Hiệu năng: không đặt mục tiêu — `ĐÃ CHỌN`
-Ưu tiên đúng chức năng. Ghi lại số chu kỳ mỗi phép toán và tần số ước lượng từ Yosys làm mốc so sánh cho giai đoạn tối ưu.
+Ưu tiên đúng chức năng. Ghi lại số chu kỳ mỗi phép toán và tần số ước lượng (OpenSTA với Nangate45, trước layout) làm mốc so sánh cho giai đoạn tối ưu.
 
 ### D26. Kiểm chứng NTT/ALU độc lập trước khi ghép — `ĐÃ CHỌN`
 Bù cho độ phức tạp của D8 + D10 + D12:
@@ -270,7 +270,7 @@ Bù cho độ phức tạp của D8 + D10 + D12:
 - **Sau `rst_n` (chốt 2026-12-04):** hai RAM không reset (D19) có thể còn dữ liệu bí mật, nên core tự chạy trình tự `CLEAR` (513 chu kỳ, `busy = 1`) sau khi thả `rst_n`, trước khi nhận `start`. Lý do: FIPS 203 Mục 3.3 bắt buộc hủy dữ liệu trung gian; không đẩy trách nhiệm này cho hệ thống bao quanh.
 
 ### D31. Tổng hợp: sv2v + Yosys — `ĐÃ CHỌN`
-- RTL SystemVerilog → sv2v → Verilog → Yosys (generic).
+- RTL SystemVerilog → sv2v → Verilog → Yosys. Bản generic dùng để kiểm nhanh latch và bộ nhớ suy ra; số báo cáo lấy từ ánh xạ Nangate45 (D5).
 - **Kiểm tương đương:** chạy lại bộ vector trên file Verilog do sv2v sinh ra trước khi tin số liệu tổng hợp.
 
 ### D32. Kiểm X: thêm Icarus Verilog — `ĐÃ CHỌN`

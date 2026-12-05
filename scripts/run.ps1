@@ -1,4 +1,4 @@
-# Goi cac script tu PowerShell (huong dan day du: scripts/HUONG_DAN.md), vi du:
+# Goi cac script tu PowerShell (huong dan menu va synpdk: scripts/HUONG_DAN.md), vi du:
 #   .\scripts\run.ps1 gen                        # sinh hang so, rom microcode, bo vector, vet (Python, Windows)
 #   .\scripts\run.ps1 model smoke basic          # chay mo hinh Python tren bo vector
 #   .\scripts\run.ps1 lint                       # lint moi khoi (Verilator)
@@ -8,7 +8,7 @@
 #   .\scripts\run.ps1 syn mlkem_top --flat       # tong hop Yosys (--flat / --mem / --netlist)
 #   .\scripts\run.ps1 mut                        # mutation test;  cov: coverage
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('gen', 'model', 'lint', 'block', 'core', 'syn', 'wave', 'mut', 'cov', 'menu')][string]$Cmd,
+    [Parameter(Mandatory = $true)][ValidateSet('gen', 'model', 'lint', 'block', 'core', 'syn', 'wave', 'mut', 'cov', 'menu', 'synpdk')][string]$Cmd,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 $root = Split-Path -Parent $PSScriptRoot

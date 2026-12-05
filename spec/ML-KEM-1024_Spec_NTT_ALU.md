@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.5 (bản nháp) |
-| Ngày | 2026-12-03 |
+| Phiên bản | v0.6 (bản nháp) |
+| Ngày | 2026-12-05 |
 | Module RTL | `poly_alu` (gồm 4 `bf_unit`, ROM zeta, bộ lập lịch) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 (mục 4.3, 4.4, 5) |
 | Quyết định | D8 (4 butterfly), D9 (Barrett), D38 (`L_MM = 2`), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
@@ -77,7 +77,7 @@ Bốn bộ `mmul` (một cho mỗi làn). Độ trễ `L_MM` chu kỳ (0, 1 ho�
 
 **RTL (P2.3):** `rtl/mmul/mk_mmul.sv`, tham số `LAT` (mặc định `L_MM` trong `mk_pkg`). `LAT = 1`: thanh ghi sau `x = a·b`. `LAT = 2`: thanh ghi sau `x` và sau `t` (giữ cả `x`). Pipeline luôn chạy, không có enable; `rst_n` và `clr` xóa mọi thanh ghi. Assertion: đầu vào ≥ q.
 
-**Số liệu tổng hợp (P2.3, Yosys 0.46 `synth -flatten`, cổng logic chung, chưa có thư viện công nghệ).** "Độ sâu" là số tầng cổng trên đường dài nhất giữa hai thanh ghi hoặc giữa cổng vào/ra (`ltp -noff`). Đây là thước đo tương đối, không phải nano giây.
+**Số liệu tổng hợp (P2.3, Yosys 0.46 `synth -flatten`, cổng logic chung, chưa có thư viện công nghệ).** "Độ sâu" là số tầng cổng trên đường dài nhất giữa hai thanh ghi hoặc giữa cổng vào/ra (`ltp -noff`). Đây là thước đo tương đối, không phải nano giây, chỉ dùng để so các giá trị `L_MM` khi chọn D38; số báo cáo của cả core là số Nangate45 ở `syn/report.md` mục 2.
 
 | Khối | `L_MM` | Cell | Flip-flop | Độ sâu |
 | :--- | :---: | ---: | ---: | ---: |
@@ -265,3 +265,4 @@ Bản đồ slot cụ thể: spec Ctrl/Mem/HostIF mục A.3.
 | v0.3 | 2026-12-04 | P1.6: mô hình theo chu kỳ `model/alu_cycle.py` xác nhận lịch (không xung đột bank, không đọc dữ liệu cũ, A7) với `L_MM` = 0..2; thay số chu kỳ ước lượng bằng số đo (4.3, 4.4, 4.5). Lịch không đổi |
 | v0.4 | 2026-12-04 | P2.3: RTL `mmul`, `bf_unit` (3.2, 3.3); giải thích `L_MM`; số liệu tổng hợp với `L_MM` = 0, 1, 2; chốt `L_MM = 2` (D38) |
 | v0.5 | 2026-12-04 | P2.4: RTL `poly_alu` (mục 2: thời gian `start`/`done`; mục 4.4: ánh xạ BaseMul lên 4 làn). Kiểm: khớp từng chu kỳ vết của `alu_cycle.py` (72 bài) và kyber-py (104 bài). Lịch không đổi |
+| v0.6 | 2026-12-05 | Mục 3.2: ghi rõ bảng số generic chỉ dùng để chọn `L_MM` |

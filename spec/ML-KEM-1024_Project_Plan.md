@@ -2,10 +2,10 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.16 (bản nháp) |
-| Ngày | 2026-12-04 |
+| Phiên bản | v0.17 (bản nháp) |
+| Ngày | 2026-12-05 |
 | Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D38) |
-| Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp Yosys generic (D5, D25) |
+| Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp (Yosys; số chính thức với Nangate45) (D5, D25) |
 
 ---
 
@@ -27,6 +27,7 @@
 | Mốc M2 (2026-12-04) | **Đạt.** Khối P2.2–P2.4 chạy đủ cấu hình: Verilator + lỗi cố ý; Icarus + lỗi cố ý (`mmul`, `bf_unit` dùng `+quick`: tập con 181 693 cặp, 100 000 chu kỳ ngẫu nhiên; vét cạn chỉ trên Verilator); bản sv2v trên Verilator + lỗi cố ý; Yosys generic không latch. Số cell (cả cây): `poly_mem` 101 159 (RAM thành flip-flop vì Yosys generic không có macro RAM), `c_buf` 26 146, `clear_eng` 42, `mmul` 2 249, `bf_unit` 2 914, `poly_alu` 17 812; đường dài nhất trong từng module ≤ 40 (`bf_unit`). Sửa để chạy Icarus 13: `poly_alu` lưu hai hàng đợi điều khiển dạng vector thay vì mảng struct (logic không đổi), testbench không `$fscanf`/`+=` thẳng vào phần tử mảng động |
 | Mốc M3 (2026-12-04) | **Đạt.** Mọi khối lint sạch. Khối P2.5–P2.9 (`keccak`, `sample_cbd2`, `sample_ntt`, `codec`, `regfile`, `host_if`, `ctrl`) đạt Verilator, Icarus và bản sv2v, đều kèm lỗi cố ý; Yosys generic không latch. Số cell (cả cây) / đường dài nhất: `keccak` 40 018 / 20, `sample_cbd2` 264 / 9, `sample_ntt` 2 836 / 27, `codec` 11 600 / 60, `regfile` 6 300 / 6, `host_if` 735 / 15, `ctrl` 1 257 / 14. `codec` có đường dài nhất toàn thiết kế (Compress tổ hợp sau dữ liệu đọc RAM); để sau, xem OPT1. Testbench sửa để Icarus 13 dịch được (không `inside`, không mảng hàng đợi, không đối số mảng/`output` cho function); RTL không đổi |
 | Mốc M4 (2026-12-04) | **Đạt.** Cả core (`mlkem_top`) lint sạch. Verilator: mọi bộ vector core 100% (`smoke`, `basic`, `fault`, `random`, `edge`), cả luồng liền, luồng ngắt quãng và reset giữa chừng. Icarus: `smoke` + reset giữa chừng (số chu kỳ giống Verilator). Bản sv2v trên Verilator: `basic` 60/60. Lỗi cố ý trong testbench 5/5 bị bắt (Verilator, sv2v). Yosys generic: 207 764 cell (cả cây; 206 258 khi làm phẳng), phần lớn là RAM thành flip-flop; không latch; làm phẳng thì `check` không thấy vòng tổ hợp, đường dài nhất 65 (đính chính ở P5.2: đường này đi từ chọn bank đọc `poly_mem` qua butterfly tới bộ nhân `mmul` trong `poly_alu`, không phải qua `codec`). `ltp` trên top không làm phẳng báo 509 là do coi cả khối con là một nút, không phải đường thật. Số chu kỳ khi luồng liền: KeyGen ≈ 10 770, Encaps ≈ 11 440, Decaps ≈ 14 650; Decaps cùng khóa có cùng số chu kỳ dù `c` đúng hay sai |
+| Số tổng hợp chính thức (2026-12-05) | Nangate45 typical, trước layout: logic 98 725 µm² (123,7 kGE), 67 044 flip-flop, không latch, đường tới hạn 3,217 ns (≈ 310,8 MHz); xem `syn/report.md` mục 2. Các số cell và độ sâu Yosys generic ở những mốc trên là kết quả kiểm lúc đó, không dùng làm số báo cáo |
 
 ---
 
@@ -170,7 +171,7 @@ Mỗi khối theo cùng quy trình: **RTL → lint sạch → testbench khối s
 | ID | Việc | Tiêu chí xong | KL |
 | :--- | :--- | :--- | :---: |
 | P5.1 | **Xong (2026-12-04).** sv2v → Verilog; chạy lại bộ vector ACVP trên bản sv2v | Bản sv2v trên Verilator: `basic` 90/90 (kèm S5) và 7/7 lỗi cố ý, `fault` 101/101, `random` 300/300, `edge` 1 741/1 741, `basic` ngắt quãng + reset giữa chừng 60/60; kiểm S4/S7 sau `done` đều đạt | S |
-| P5.2 | **Xong (2026-12-04).** Yosys generic: số cell, flip-flop, bộ nhớ suy ra; đường logic dài nhất (`ltp`) làm thước đo thay cho tần số | `syn/report.md` mục 2: 207 764 cell (≈ 81 300 không tính mảng RAM), 67 092 bit flip-flop (61 824 là RAM), không latch, không vòng tổ hợp; 8 bộ nhớ suy ra (2 bank `poly_mem`, `c_buf`, ROM microcode, 2 ROM zeta, ROM hằng số Keccak, `regfile`); đường dài nhất khi làm phẳng 65, ở `poly_alu` (đọc RAM → butterfly → bộ nhân) | S |
+| P5.2 | **Xong (2026-12-04), làm lại với Nangate45 (2026-12-05).** Tổng hợp: diện tích, flip-flop, bộ nhớ suy ra, đường tới hạn | `syn/report.md` mục 2: diện tích tổng 619 250 µm², logic không kể RAM 98 725 µm² (123,7 kGE), 67 044 flip-flop (61 824 là RAM), không latch, không vòng tổ hợp; đường tới hạn 3,217 ns ở `poly_alu` (đọc RAM → butterfly → bộ nhân) | S |
 | P5.3 | **Xong (2026-12-04).** Ghi số chu kỳ mỗi op (KeyGen, Encaps, Decaps) từ mô phỏng làm mốc cho tối ưu sau (D25) | `syn/report.md` mục 3 (2 735 bài, luồng liền): KeyGen 10 702–10 875 (trung bình 10 777), Encaps 11 377–11 554 (trung bình 11 453), Decaps 14 574–14 751 (trung bình 14 649); đường lỗi 1 225 (`ek`), 2 353 (`dk`), 2 (`op`). Chia theo lệnh (`+prof`): `BMS` 30–41 %, `MOVE` có host 14–24 %, `NTT`/`INTT` 18–26 % | S |
 
 ### Tồn đọng tối ưu (làm sau, theo D25)
@@ -179,8 +180,8 @@ Mỗi khối theo cùng quy trình: **RTL → lint sạch → testbench khối s
 
 | ID | Việc | Lý do | Ảnh hưởng | Tham chiếu |
 | :--- | :--- | :--- | :--- | :--- |
-| OPT1 | `codec`: nâng `BUF` 80 → 128 bit (có thể tới 160, chốt bằng đo) **và** chèn một tầng thanh ghi sau Compress ở chiều mã hóa. Hai việc làm cùng nhau | `ENC12`/`CE11` mất 193/201 chu kỳ, chậm gần gấp đôi tốc độ nhịp ra. Đường dài nhất trong một module khi giữ phân cấp (độ sâu 60) nằm ở Compress sau dữ liệu đọc RAM; đường dài nhất của cả core khi làm phẳng (65) lại ở `poly_alu` (P5.2), nên OPT1 một mình không nâng tần số tối đa | Chỉ trong `codec`; giao diện, microcode, các khối khác không đổi. Ước tính `ENC12`/`CE11` còn khoảng 100/90 chu kỳ, độ sâu ≤ 40, thêm vài nghìn cell. Nếu chỉ chèn tầng thanh ghi mà giữ 80 bit thì chậm hơn hiện nay | Codec 5.4 (phân tích) |
-| OPT2 (đề xuất, chưa duyệt) | `poly_alu`: thêm một tầng thanh ghi giữa dữ liệu đọc RAM và bộ nhân của `bf_unit` | Đường dài nhất cả core khi làm phẳng (65) là đọc bank `poly_mem` → mux `r0_data` → trừ `b − a` của GS → nhân 12 × 12 → `mmul.x1` | Đổi độ trễ butterfly `L`: phải sửa lịch NTT/ALU (D26), `alu_cycle.py`, công thức chu kỳ và assertion thời gian; số chu kỳ mỗi op tăng nhẹ | `syn/report.md` mục 2.4 |
+| OPT1 | `codec`: nâng `BUF` 80 → 128 bit (có thể tới 160, chốt bằng đo) **và** chèn một tầng thanh ghi sau Compress ở chiều mã hóa. Hai việc làm cùng nhau | `ENC12`/`CE11` mất 193/201 chu kỳ, chậm gần gấp đôi tốc độ nhịp ra. Compress tổ hợp sau dữ liệu đọc RAM là đường dài trong `codec`; đường tới hạn của cả core lại ở `poly_alu` (P5.2), nên OPT1 một mình không nâng tần số tối đa | Chỉ trong `codec`; giao diện, microcode, các khối khác không đổi. Ước tính `ENC12`/`CE11` còn khoảng 100/90 chu kỳ, độ sâu ≤ 40, thêm vài nghìn cell. Nếu chỉ chèn tầng thanh ghi mà giữ 80 bit thì chậm hơn hiện nay | Codec 5.4 (phân tích) |
+| OPT2 (đề xuất, chưa duyệt) | `poly_alu`: thêm một tầng thanh ghi giữa dữ liệu đọc RAM và bộ nhân của `bf_unit` | Đường tới hạn của cả core (3,217 ns với Nangate45) là đọc bank `poly_mem` → mux `r0_data` → trừ `b − a` của GS → nhân 12 × 12 → `mmul.x1` | Đổi độ trễ butterfly `L`: phải sửa lịch NTT/ALU (D26), `alu_cycle.py`, công thức chu kỳ và assertion thời gian; số chu kỳ mỗi op tăng nhẹ | `syn/report.md` mục 2.4 |
 
 ### P6 — Đóng gói và báo cáo
 
@@ -267,3 +268,4 @@ Mỗi mốc kết thúc bằng một commit có tag (`m0` … `m6`) và cập nh
 | v0.14 | 2026-12-04 | P3.4–P3.6 xong; P3 xong, đạt mốc M4 (tag `m4`) |
 | v0.15 | 2026-12-04 | P4.1–P4.4, P4.6 xong; P4.5 không chạy theo quyết định người dùng |
 | v0.16 | 2026-12-04 | P5 xong (`syn/report.md`), đạt mốc M5 (tag `m5`, trừ P4.5); đính chính đường dài nhất (ở `poly_alu`, không ở `codec`); thêm đề xuất OPT2 |
+| v0.17 | 2026-12-05 | Số tổng hợp chính thức chuyển sang FreePDK45 / Nangate45 (`scripts/run_synpdk.sh`), thay số Yosys generic |

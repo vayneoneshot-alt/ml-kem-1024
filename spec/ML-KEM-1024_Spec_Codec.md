@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.4 |
-| Ngày | 2026-12-04 |
+| Phiên bản | v0.5 |
+| Ngày | 2026-12-05 |
 | Module RTL | `codec` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.4, 5) |
 | Quyết định | D15 (kiểm tra `ek`), D23, D24 |
@@ -158,7 +158,7 @@ Số chu kỳ từ `start` tới `done` khi nguồn/đích không chặn (đo �
 
 **Phương án B — chèn một tầng thanh ghi sau Compress.**
 - Mục đích: cắt đường dài nhất trong module `codec` (độ sâu 60 khi giữ phân cấp: dữ liệu đọc RAM → nhân hằng 23 × 22 bit của Compress → dịch ghép vào `BUF`), đưa xuống khoảng mức của các khối khác (≤ 40).
-- **Đính chính (P5.2):** khi làm phẳng cả core, đường dài nhất (65) nằm ở `poly_alu` (đọc RAM → butterfly → bộ nhân), không ở `codec`. Vì vậy OPT1 rút ngắn đường của `codec` nhưng một mình không nâng tần số tối đa; xem `syn/report.md` mục 2.4 và đề xuất OPT2 trong plan.
+- **Đính chính (P5.2):** khi tổng hợp cả core, đường tới hạn (3,217 ns với Nangate45) nằm ở `poly_alu` (đọc RAM → butterfly → bộ nhân), không ở `codec`. Vì vậy OPT1 rút ngắn đường của `codec` nhưng một mình không nâng tần số tối đa; xem `syn/report.md` mục 2.4 và đề xuất OPT2 trong plan. Độ sâu 60 và 40 ở trên là thước đo tương đối bằng Yosys generic lúc phân tích, không phải số báo cáo.
 - Đúng chức năng và hằng thời gian: không đổi, vì độ trễ thêm là cố định.
 - Tác dụng phụ: từ lúc đọc tới lúc đẩy vào `BUF` mất 2 chu kỳ thay vì 1, nên có thể có tới 2 word đang trên đường. Nếu giữ `BUF` 80 bit thì còn chậm hơn hiện nay (khoảng 1 word mỗi 3 chu kỳ, `ENC12` gần 290 chu kỳ). Vì vậy **B chỉ nên làm cùng A**: với `BUF` 128 bit, một word đang trên đường và một word mới vẫn đủ chỗ khi `cnt ≤ 32`. Cần đo xem 128 bit có đạt gần tốc độ nhịp ra không, hay phải lên khoảng 160 bit.
 - Chi phí: 44 flip-flop cho 4 hệ số đã nén, cộng 1 bit hợp lệ.
@@ -191,3 +191,4 @@ Số chu kỳ của mỗi lệnh chỉ phụ thuộc `cop` và nhịp của ngu�
 | v0.2 | 2026-12-04 | P2.7: RTL `codec`. Mục 5.4 (mới): thời gian `start`/`done` của RTL, `ci_ready` tính phần lấy ra cùng chu kỳ, số chu kỳ đo được, nhận xét thông lượng `ENC12`/`CE11`. Mục 2: `err` một xung mỗi word. Giao diện không đổi |
 | v0.3 | 2026-12-04 | Mục 5.4: phân tích nâng `BUF` 128 bit và chèn tầng thanh ghi sau Compress; để sau (plan OPT1). RTL không đổi |
 | v0.4 | 2026-12-04 | Mục 5.4: đính chính, đường dài nhất cả core (làm phẳng) ở `poly_alu`, không ở `codec` (P5.2) |
+| v0.5 | 2026-12-05 | Mục 5.4: đường tới hạn cả core ghi theo số Nangate45 |

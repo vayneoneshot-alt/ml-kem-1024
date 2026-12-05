@@ -15,3 +15,6 @@ vectors/**/cases.vec
 vectors/**/skipped.txt
 vectors/trace/
 vectors/**/trace.vec
+
+# thu vien cell co ban quyen: khong dua vao repo
+*.lib

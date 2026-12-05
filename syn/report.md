@@ -2,12 +2,12 @@
 
 | Mục | Giá trị |
 | :--- | :--- |
-| Ngày | 2026-12-04 |
+| Ngày | 2026-12-04; mục 2 làm lại 2026-12-05 với Nangate45 |
 | RTL | Không đổi từ tag `m4` (commit RTL cuối: `ddef55e`, P3.1) |
-| Công cụ | sv2v 0.0.13, Yosys 0.46 (`synth` generic), Verilator 5.029, Icarus 13.0 (WSL Ubuntu 22.04) |
-| Quyết định liên quan | D25 (không đặt mục tiêu tần số, ghi số chu kỳ làm mốc), D31 (sv2v + Yosys) |
+| Công cụ | sv2v 0.0.13, Yosys 0.46, OpenSTA 2.0.17, Verilator 5.029, Icarus 13.0 (WSL Ubuntu 22.04) |
+| Quyết định liên quan | D5 (nền tảng), D25 (không đặt mục tiêu tần số, ghi số chu kỳ làm mốc), D31 (sv2v + Yosys) |
 
-Báo cáo này là **mốc so sánh** cho việc tối ưu sau (plan, mục "Tồn đọng tối ưu"). Không có thư viện cell hay ràng buộc thời gian: số cell là cell generic của Yosys, độ dài đường là số cell nối tiếp (`ltp`), không phải ns.
+Báo cáo này là **mốc so sánh** cho việc tối ưu sau (plan, mục "Tồn đọng tối ưu"). Số tổng hợp chính thức là số với thư viện cell Nangate45 ở mục 2: ước tính trước layout, không trễ dây, không cây clock.
 
 ---
 
@@ -27,45 +27,52 @@ Mọi bài còn qua kiểm S4/S7 sau `done` (RAM, `regfile`, Keccak, `neq`, cờ
 
 ---
 
-## 2. P5.2 — Yosys generic
+## 2. P5.2 — Tổng hợp với FreePDK45 / Nangate45
 
-Lệnh: `scripts/run_syn.sh mlkem_top` (sv2v `-DSYNTHESIS` → `synth -top mk_mlkem_top`, giữ phân cấp). Thêm hai lần chạy để đo: làm phẳng (`synth -flatten`, `check`, `ltp -noff`) và đếm bộ nhớ suy ra (`proc; opt -fast; memory -nomap`).
+Lệnh: `scripts/run_synpdk.sh mlkem_top 10`. Lần chạy: 2026-12-05, commit `0787335`.
+
+| Mục | Giá trị |
+| :--- | :--- |
+| Thư viện | `NangateOpenCellLibrary_typical.lib` (typical, 1,1 V, 25 °C), không nằm trong repo |
+| SHA-256 thư viện | `8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1` |
+| Ràng buộc | Một clock, chu kỳ 10 ns, trễ vào/ra 0 |
+| Đơn vị kGE | 1 GE = `NAND2_X1` = 0,798 µm² |
 
 ### 2.1. Tổng quát
 
 | Chỉ số | Giá trị |
 | :--- | ---: |
-| Số cell, giữ phân cấp | 207 764 |
-| Số cell, làm phẳng | 206 258 |
-| Số cell không tính mảng RAM (`poly_mem` 2 bank, `c_buf`) | ≈ 81 300 |
-| Flip-flop (bit) | 67 092 |
+| Diện tích tổng | 619 249,9 µm² (776,0 kGE) |
+| — RAM dựng bằng flip-flop (`poly_mem` 2 bank, `c_buf`) | 520 525,0 µm² (84 %) |
+| — logic (phần còn lại) | 98 724,9 µm² (123,7 kGE) |
+| Số cell, netlist làm phẳng | 443 510 |
+| Flip-flop (bit) | 67 044 |
 | — trong đó mảng RAM + thanh ghi dữ liệu đọc | 61 824 (= 2 × 512 × 48 + 392 × 32 + 128) |
-| — còn lại (logic) | 5 268 (trong đó `regfile` 2 048, trạng thái Keccak 1 600) |
+| — còn lại (logic) | 5 220 (trong đó `regfile` 2 048) |
 | Latch | 0 |
 | `check` sau làm phẳng | 0 vấn đề (không có vòng tổ hợp) |
-| Đường dài nhất, làm phẳng | **65** |
+| Slack xấu nhất ở 10 ns | +6,783 ns |
+| Chu kỳ nhỏ nhất ước tính | 3,217 ns (310,8 MHz) |
 
-Yosys generic không có macro RAM nên mọi bộ nhớ thành flip-flop; trên FPGA/ASIC, ba RAM sẽ là BRAM/macro và số cell giảm mạnh (D11, D12).
+Nangate45 không có SRAM nên RAM thành flip-flop; trên chip thật ba RAM sẽ là macro (D11, D12), vì vậy diện tích tổng và số cell không đại diện cho chip, nên trích diện tích logic.
 
-### 2.2. Số cell theo khối (cả cây con, trong ngữ cảnh top)
+### 2.2. Diện tích theo khối (cả cây con, giữ phân cấp)
 
-| Khối | Cell | Ghi chú |
-| :--- | ---: | :--- |
-| `poly_mem` | 101 159 | 2 bank RAM 512 × 48 thành flip-flop (2 × 50 249) |
-| `keccak` | 40 018 | 1 vòng Keccak-f mỗi chu kỳ |
-| `c_buf` | 26 146 | RAM 392 × 32 thành flip-flop (25 937) |
-| `poly_alu` | 17 854 | 4 `bf_unit` (mỗi cái 2 916, trong đó `mmul` 2 260) |
-| `codec` | 10 887 | |
-| `regfile` | 6 300 | 64 × 32 bit, có xóa đồng bộ |
-| `sample_ntt` | 2 836 | |
-| `ctrl` | 1 257 | gồm ROM microcode 512 × 35 |
-| `host_if` | 735 | |
-| dây nối và mux ở top | 266 | |
-| `sample_cbd2` | 264 | |
-| `clear_eng` | 42 | |
-| **Tổng** | **207 764** | |
-
-Số của từng khối khi tổng hợp riêng (mốc M2, M3) có thể lệch chút ít so với bảng này vì được sinh từ một lần chạy sv2v khác.
+| Khối | µm² | kGE | % logic | Ghi chú |
+| :--- | ---: | ---: | ---: | :--- |
+| `keccak` | 38 843 | 48,7 | 39,3 | 1 vòng Keccak-f mỗi chu kỳ |
+| `regfile` | 21 269 | 26,7 | 21,5 | 64 × 32 bit, có xóa đồng bộ |
+| `poly_alu` | 21 215 | 26,6 | 21,5 | 4 `bf_unit` (mỗi cái 3 153, trong đó `mmul` 2 508) |
+| `codec` | 10 624 | 13,3 | 10,8 | |
+| `sample_ntt` | 2 412 | 3,0 | 2,4 | |
+| `ctrl` | 1 377 | 1,7 | 1,4 | gồm ROM microcode |
+| `host_if` | 876 | 1,1 | 0,9 | |
+| `poly_mem`, không kể mảng RAM | 715 | 0,9 | 0,7 | 2 bank RAM: 414 632 |
+| `c_buf`, không kể mảng RAM | 534 | 0,7 | 0,5 | RAM: 105 893 |
+| `sample_cbd2` | 517 | 0,6 | 0,5 | |
+| dây nối và mux ở top | 258 | 0,3 | 0,3 | |
+| `clear_eng` | 85 | 0,1 | 0,1 | |
+| **Tổng logic** | **98 725** | **123,7** | **100** | |
 
 ### 2.3. Bộ nhớ Yosys suy ra (trước khi ánh xạ)
 
@@ -78,32 +85,14 @@ Số của từng khối khi tổng hợp riêng (mốc M2, M3) có thể lệch
 | `keccak` | ROM hằng số vòng | 32 × 7 | ROM | Suy ra từ `keccak_rc` |
 | `regfile` | `r_q` | 64 × 32 | 2 đọc tổ hợp, ghi có xóa | Có xóa đồng bộ nên thành flip-flop |
 
-### 2.4. Đường logic dài nhất
+### 2.4. Đường tới hạn
 
-**Làm phẳng (cả core): 65 cell**, từ thanh ghi chọn bank đọc của `poly_mem` (`r0_bank_q`), qua mux dữ liệu đọc `r0_data`, phép trừ `b − a` của butterfly GS trong `bf_unit`, bộ nhân 12 × 12 của `mmul` (tầng 0), tới thanh ghi `mmul.x1`. Đây là đường đọc RAM → ALU → bộ nhân trong cùng một chu kỳ.
-
-**Giữ phân cấp (trong từng module, không kể khối con):**
-
-| Module | `ltp` |
-| :--- | ---: |
-| `codec` | 60 |
-| `bf_unit` | 40 |
-| `poly_alu` | 32 |
-| `mmul` | 31 |
-| `sample_ntt` | 27 |
-| `keccak` | 20 |
-| `host_if` | 15 |
-| `ctrl` | 13 |
-| `poly_mem` | 10 |
-| RAM 1R1W, `c_buf`, `sample_cbd2` | 9 |
-| `clear_eng`, `regfile` | 6 |
-
-`ltp` trên top khi giữ phân cấp báo 509 vì coi cả khối con là một nút tổ hợp; con số đó không phải đường thật.
+**Làm phẳng (cả core): 3,186 ns dữ liệu + 0,031 ns setup = 3,217 ns**, từ thanh ghi chọn bank đọc của `poly_mem` (`r0_bank_q`), qua mux dữ liệu đọc, phép trừ `b − a` của butterfly GS trong `bf_unit`, bộ nhân 12 × 12 của `mmul` (tầng 0), tới thanh ghi `mmul.x1`. Đây là đường đọc RAM → ALU → bộ nhân trong cùng một chu kỳ.
 
 Ứng viên rút ngắn đường (nếu sau này cần tần số cao hơn):
 
-- Đường đọc RAM → bộ nhân trong `poly_alu` (65 khi làm phẳng): thêm một tầng thanh ghi trước bộ nhân. Làm vậy sẽ đổi độ trễ của butterfly (`L`), phải cập nhật lịch NTT/ALU (D26) và mô hình `alu_cycle.py`.
-- `codec` (60 trong module): Compress tổ hợp sau dữ liệu đọc RAM; đã có kế hoạch OPT1.
+- Đường đọc RAM → bộ nhân trong `poly_alu`: thêm một tầng thanh ghi trước bộ nhân. Làm vậy sẽ đổi độ trễ của butterfly (`L`), phải cập nhật lịch NTT/ALU (D26) và mô hình `alu_cycle.py`.
+- `codec`: Compress tổ hợp sau dữ liệu đọc RAM; đã có kế hoạch OPT1. Đường này chưa được đo riêng với Nangate45.
 
 ---
 
@@ -153,8 +142,8 @@ Nhận xét cho việc tối ưu sau:
 
 ```text
 scripts/run_block.sh mlkem_top --sv2v +suite=basic +s5=3      # P5.1
-scripts/run_syn.sh mlkem_top                                  # P5.2: build/mlkem_top/syn/stat.txt, ltp.txt
+scripts/run_synpdk.sh mlkem_top 10                            # P5.2: build/mlkem_top/syn_pdk/summary.txt
 build/mlkem_top/verilator/obj/sim +suite=basic +prof          # P5.3: bảng 3.1
 ```
 
-Phân tích làm phẳng và bộ nhớ suy ra chạy Yosys trên `build/mlkem_top/syn/mlkem_top.v` bằng `synth -flatten -top mk_mlkem_top; check; ltp -noff; stat` và `hierarchy -top mk_mlkem_top; proc; opt -fast; memory -nomap; stat`.
+Diện tích theo khối: `build/mlkem_top/syn_pdk/area_hier.txt`; đường tới hạn: `timing.txt` cùng thư mục.

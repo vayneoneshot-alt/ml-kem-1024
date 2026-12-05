@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.9 (bản nháp) |
-| Ngày | 2026-12-04 |
+| Phiên bản | v0.10 (bản nháp) |
+| Ngày | 2026-12-05 |
 | Trạng thái | Nháp — chờ duyệt |
 | Cơ sở | `ML-KEM-1024_Design_Decisions.md` (D1–D38), FIPS 203 (`01_NIST_FIPS203.pdf`) |
 | Tài liệu con | 5 spec vi kiến trúc (mục 12); phiên bản ghi ở đầu mỗi file |
@@ -24,7 +24,7 @@ Tài liệu mô tả kiến trúc tổng thể của một core phần cứng th
 | KeyGen, Encaps, Decaps của ML-KEM-1024, đúng bit-by-bit với FIPS 203 | ML-KEM-512, ML-KEM-768 (D4) |
 | Kiểm tra đầu vào theo FIPS 203 Mục 7.2, 7.3 (D15) | Bộ sinh số ngẫu nhiên (RBG) bên trong core (D14) |
 | Xóa trạng thái trung gian (D22), hằng thời gian cho dữ liệu bí mật (D23) | Chống kênh kề (masking, shuffling), phát hiện lỗi |
-| Mô phỏng (Verilator, Icarus) và tổng hợp Yosys generic (D5) | Bus SoC (AHB-Lite/AXI-Lite), mục tiêu FPGA/ASIC cụ thể, mục tiêu tần số (D25) |
+| Mô phỏng (Verilator, Icarus) và tổng hợp logic với Yosys, Nangate45 (D5) | Bus SoC (AHB-Lite/AXI-Lite), mục tiêu FPGA/ASIC cụ thể, mục tiêu tần số (D25) |
 
 ### 1.3. Thuật ngữ và ký hiệu
 | Thuật ngữ | Nghĩa |
@@ -409,7 +409,7 @@ Một lõi Keccak dùng chung nên các phép băm chạy tuần tự (D6). Số
 | Clock, reset | 1 clock `clk`; `rst_n` đồng bộ mức thấp | D19 |
 | Phạm vi reset | `rst_n` reset **mọi flip-flop**: thanh ghi điều khiển và trạng thái của `ctrl`, `host_if`; `regfile`; trạng thái Keccak (1600 bit) và bộ đếm sponge; thanh ghi của sampler, codec, `poly_alu`; các cờ `ekerr`, `dkerr`, `neq`; các cổng ra (mục 3.6). Chỉ hai RAM `poly_mem` và `c_buf` không reset | D19, D30 |
 | Bộ nhớ | RAM hành vi 1R1W, không reset; xóa bằng cơ chế S7 (sau mỗi op và sau reset, S8) | D11, D12 |
-| Tổng hợp | sv2v → Yosys generic | D31 |
+| Tổng hợp | sv2v → Yosys; số báo cáo với Nangate45 | D5, D31 |
 | Đặt tên, thư mục, cấm latch | Module tiền tố `mk_`, tín hiệu `snake_case`, tham số `UPPER_CASE`, thanh ghi `_q`; thư mục `rtl/ tb/ model/ scripts/ vectors/ syn/ spec/`; mọi flip-flop có reset (trừ mảng RAM); cấm latch | O9 |
 
 ---
@@ -526,3 +526,4 @@ Mọi kiểm thử **PHẢI** lấy vector từ `vectors/` và gọi theo tên b
 | v0.7 | 2026-12-04 | Mục 10.3: tổ chức vector thành các bộ có tên, chế độ chạy và quy tắc quản lý (D36) |
 | v0.8 | 2026-12-04 | P1 xong: mô hình tách thành `model/*.py`, assembler, mô hình NTT/ALU theo chu kỳ, vết từng lệnh (10.1, 12); vị trí, định dạng và cách sinh các bộ vector (10.3); ghi chỗ đáp án tính theo FIPS 203 thay vì kyber-py; mục 8 thêm hai trường hợp hệ số ≥ q trong `dk` (D37) |
 | v0.9 | 2026-12-04 | Mục 4.2: RTL top (P3.1), mux chủ sở hữu, assertion T1 |
+| v0.10 | 2026-12-05 | Số tổng hợp chính thức lấy từ FreePDK45 / Nangate45 (D5) |
