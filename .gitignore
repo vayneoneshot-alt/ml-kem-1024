@@ -18,3 +18,6 @@ vectors/**/trace.vec
 
 # thu vien cell co ban quyen: khong dua vao repo
 *.lib
+
+# Bao cao (pptx, so do)
+report/

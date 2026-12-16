@@ -172,6 +172,39 @@ Khác với SHA-2 (dùng cấu trúc Merkle-Damgård), **SHA3-512** (chuẩn NIS
     - Mỗi hệ số là số nguyên nằm trong {-2, -1, 0, 1, 2}, hay biểu diễn không dấu mod 3329 là **`{0, 1, 2, 3327, 3328}`** (thường lưu kiểu `int16` / `uint16`).
     - *Lưu ý:* Lúc này s và e đang ở **miền thường**, chưa biến đổi sang miền NTT.
 
+- **So sánh hai sampler: `sample_cbd2` (Bước 4) và `sample_ntt` (Bước 3)**
+
+  Cả hai đều biến luồng byte từ Keccak thành đa thức 256 hệ số, nhưng cho hai mục đích khác nhau: `sample_ntt` sinh **ma trận công khai Â**, `sample_cbd2` sinh **bí mật và nhiễu nhỏ**.
+
+  | | `sample_ntt` (SampleNTT, Alg. 7) | `sample_cbd2` (SamplePolyCBD, η = 2, Alg. 8) |
+  |---|---|---|
+  | Dùng để sinh | Â (16 đa thức) | KeyGen: s, e (8 đa thức). Encrypt: y, e₁, e₂ (9 đa thức) |
+  | Nguồn byte | SHAKE128(ρ ‖ j ‖ i), ρ công khai | SHAKE256(seed ‖ N), seed bí mật (σ hoặc r) |
+  | Phân phối hệ số | Đều trên 0..3328 | Nhỏ quanh 0: −2..2 |
+  | Cách làm | Cứ 3 byte tách 2 số 12 bit, bỏ số ≥ 3329 (lấy mẫu loại bỏ) | Cứ 4 bit ra 1 hệ số: (b₀ + b₁) − (b₂ + b₃) |
+  | Lượng byte cần | Không cố định, trung bình khoảng 473 byte | Đúng 128 byte |
+  | Thời gian chạy | Thay đổi (187..905 chu kỳ khi nguồn và đích không chặn) | Cố định 65 chu kỳ (khi Keccak không chặn) |
+  | Kết quả thuộc miền | Được coi là đã ở miền NTT, nhân được ngay | Miền thường (s, e, y phải qua NTT; e₁, e₂ cộng sau NTT ngược) |
+  | Đầu ra phần cứng | Luồng thẳng vào `poly_alu`, không lưu Â | Ghi vào một slot của `poly_mem` |
+
+  - Tên "SampleNTT" **không** có nghĩa là khối này tính phép NTT. Nó chỉ sinh ra các số được coi là đã nằm trong miền NTT.
+  - `sample_ntt` được phép có thời gian thay đổi vì chỉ phụ thuộc ρ, là giá trị công khai. `sample_cbd2` xử lý dữ liệu bí mật nên phải chạy thời gian cố định, nếu không có thể lộ bí mật qua kênh thời gian.
+
+- **Tại sao CBD hiệu quả?**
+
+  Cái cần có là nhiễu nhỏ, phân bố hình chuông quanh 0 (gần giống Gauss). CBD tạo ra nó chỉ bằng cách đếm bit.
+
+  | Hệ số | −2 | −1 | 0 | 1 | 2 |
+  |---|---|---|---|---|---|
+  | CBD, η = 2 | 6,25% | 25% | 37,5% | 25% | 6,25% |
+  | Gauss cùng phương sai (= 1), giá trị mật độ | 5,4% | 24% | 40% | 24% | 5,4% |
+
+  1. **Phần cứng rất rẻ:** mỗi hệ số chỉ cần hai phép cộng 1 bit và một phép trừ nhỏ; không nhân, không bảng tra, không số thực. Lấy mẫu Gauss thì thường cần bảng xác suất hoặc phép tính phức tạp.
+  2. **Không bỏ mẫu nào:** 4 bit ngẫu nhiên luôn cho đúng 1 hệ số, nên biết trước cần đúng 128 byte cho một đa thức.
+  3. **Thời gian cố định:** không có rẽ nhánh hay vòng lặp phụ thuộc giá trị bí mật.
+  4. **Dễ chạy song song:** các hệ số độc lập nhau. `sample_cbd2` ra 4 hệ số mỗi chu kỳ, 65 chu kỳ cho một đa thức (khi Keccak không chặn).
+  5. **Vẫn an toàn:** CBD đủ gần phân phối Gauss để dùng thay trong ML-KEM.
+
 #### Bước 5: Biến đổi s, e sang miền NTT
 - **Tại sao cần làm vậy?**
   - Nhân hai đa thức bậc 255 thông thường mất O(n²) phép nhân. Chuyển sang miền NTT biến phép nhân đa thức (convolution) thành **phép nhân từng điểm (point-wise)** chỉ mất O(n log n) để biến đổi và O(n) để nhân.
