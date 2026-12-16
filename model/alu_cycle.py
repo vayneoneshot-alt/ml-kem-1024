@@ -11,7 +11,7 @@ cua no, tinh ket qua, ghi o chu ky da dinh. Bo may chay tung chu ky va kiem:
   A5  done = chu ky sau lan ghi cuoi
   A7  BMS: word chi bat dau o chu ky si_valid; pipeline khong bao gio dung
 
-Ket qua duoc so voi alu.py (muc chuc nang). Do tre la tham so: L_MM (0..2; RTL chot 2, D38),
+Ket qua duoc so voi alu.py (muc chuc nang). Do tre la tham so: L_MM (0..3; RTL chot 3, D45; truoc do 2, D38),
 cac do tre khac suy ra theo gia dinh ghi o docstring tung ham; P2.4 dat cung hang so.
 
     python model/alu_cycle.py     # tu kiem + bang so chu ky
@@ -110,7 +110,7 @@ class Engine:
 class CycleAlu:
     """Thay the alu.py trong core.Core; dem chu ky tung lenh.
 
-    L_MM: do tre bo nhan mod q (0, 1, 2 tang thanh ghi).
+    L_MM: do tre bo nhan mod q (0..3 tang thanh ghi).
     Gia dinh lich (can khop RTL P2.4):
       - Doc phat o t, du lieu ve o t+1.
       - Butterfly (CT/GS/SCALE): ghi o t + 1 + L_MM  -> L_BF = L_MM + 2 (spec muc 4.3).
@@ -124,7 +124,7 @@ class CycleAlu:
       - ADD/SUB: ghi o (chu ky doc toan hang sau cung) + 1.
     """
 
-    def __init__(self, L_MM=2, si_valid=None):
+    def __init__(self, L_MM=3, si_valid=None):
         self.L_MM = L_MM
         self.L_BF = L_MM + 2
         self.L_BMW = 4 + 2 * L_MM
@@ -358,13 +358,13 @@ def main(argv):
     rng = random.Random(2026)
     print("Tu kiem CycleAlu so voi alu.py (NTT, INTT moi slot; BMM, BMS acc 0/1; ADD, SUB khac/cung parity)")
     table = {}
-    for L in (0, 1, 2):
+    for L in (0, 1, 2, 3):
         table[L] = selftest(L, rng)
         print(f"  L_MM = {L}: khop")
     print("\nSo chu ky moi lenh (tu doc dau toi done; BMS khi si_valid luon = 1):")
     names = ["NTT", "INTT", "BMM", "BMS", "ADD", "SUB", "SUB/cung"]
     print("  " + "L_MM".ljust(6) + "".join(n.rjust(10) for n in names))
-    for L in (0, 1, 2):
+    for L in (0, 1, 2, 3):
         row = []
         for n in names:
             v = table[L].get(n, set())
@@ -377,7 +377,7 @@ def main(argv):
         bad += msg is None
     # Quan sat: lich phat doc tu word thap len cao, nen bo cho giua cac tang van dung
     # khi L_BF nho (word ghi cuoi cua tang truoc duoc tang sau doc muon). Spec giu cho.
-    for L in (0, 1, 2):
+    for L in (0, 1, 2, 3):
         m1, m2 = PolyMem(), PolyMem()
         p = rand_poly(rng)
         load(m1, 0, p)
@@ -397,6 +397,9 @@ def main(argv):
     return 1 if bad else 0
 
 
+RTL_L_MM = 3     # gia tri RTL (mk_pkg::L_MM), D45
+
+
 def run_core(ncase):
     """Chay core (microcode that) voi CycleAlu tren ACVP; si_valid ngau nhien cho BMS."""
     from asm import assemble
@@ -408,11 +411,11 @@ def run_core(ncase):
     cases = (list(sources.acvp_keygen())[:ncase] + list(sources.acvp_encapdecap("encapsulation"))[:ncase]
              + list(sources.acvp_encapdecap("decapsulation"))[:ncase])
     bad = 0
-    print(f"\nCore voi CycleAlu (L_MM = 2, D38), {len(cases)} bai ACVP:")
+    print(f"\nCore voi CycleAlu (L_MM = {RTL_L_MM}, D45), {len(cases)} bai ACVP:")
     for rnd in (False, True):
         ok, tot = 0, {}
         for c in cases:
-            ca = CycleAlu(2, si_valid=(lambda t: pat[t % len(pat)]) if rnd else None)
+            ca = CycleAlu(RTL_L_MM, si_valid=(lambda t: pat[t % len(pat)]) if rnd else None)
             ok += Core(prog, entry, alu=ca).run(c.op, c.inp) == (c.status, c.out)
             s = tot.setdefault(c.op, [0, 0])
             s[0] += sum(n for _, n in ca.log)

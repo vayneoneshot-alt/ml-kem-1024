@@ -15,6 +15,7 @@ Tham so (Cfg) cho phep thu cac phuong an:
   cpw     so chu ky moi word cua BaseMul (2 = RTL; 1 = 8 lan bf_unit)
   pre     nap truoc: ctrl chay tiep KINIT/seed/KIMM cua da thuc sau ngay khi sampler du 256
           he so (khong can Keccak nua); BMS sau van cho ALU va sampler ranh
+  lmm     do tre bo nhan mod q (2 = RTL m5..m7; 3 = RTL sau OPT2, D45); done BaseMul = word cuoi + 4 + 2*lmm
   fused   lenh gop SEED (D44, OPT3.6): nap rho||j||i va padding vao Keccak o chu ky EXEC,
           xong ngay nhu KINIT; hoan vi tu chu ky sau
 
@@ -44,6 +45,11 @@ class Cfg:
     cpw: int = 2
     pre: bool = False
     fused: bool = False
+    lmm: int = 2        # L_MM cua bo nhan: 2 = RTL m5..m7 (D38); 3 = OPT2 (D45)
+
+    @property
+    def lbmw(self):
+        return 4 + 2 * self.lmm   # do tre ghi word BaseMul (alu_cycle.py)
 
     @property
     def perm(self):
@@ -198,12 +204,12 @@ class AluBMS:
                 else:
                     self.ph = 0
                     if self.j == 63:
-                        self.fe, self.done_at = False, t + 8      # ph1 cuoi + 8 (BMM 135)
+                        self.fe, self.done_at = False, t + self.cfg.lbmw  # ph1 cuoi + L_BMW (BMM 131 + 2*L_MM)
                     else:
                         self.j += 1
             elif si_valid:
                 if self.j == 63:
-                    self.fe, self.done_at = False, t + 8          # D42: ghi o c0+7, done c0+8
+                    self.fe, self.done_at = False, t + self.cfg.lbmw      # D42: ghi o c0+L_BMW-1, done c0+L_BMW
                 else:
                     self.j += 1
         return done

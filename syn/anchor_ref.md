@@ -87,3 +87,16 @@ Logic theo khối (kGE):
 - **Yosys khác phiên bản:** họ dùng 0,33, ở đây 0,46. Họ tự đo bản này trên SKY130 được 1 666 kGE tổng (`SUMMARY_syn.txt`), cùng cỡ với 1 450 kGE ở đây.
 - **Phạm vi khác nhau:** họ có thêm kiểm dư (`residue`), `scrub` bằng một xung `CLR`, bộ so sánh hệ số; mình có `clear_eng` (512 chu kỳ). Họ có 32 slot nhớ thiết kế, rút còn 20; mình có 16.
 - **Bản Gate 2 của họ khác bản này.** `GATE2_REPORT.md` ghi 5 lõi Keccak, 32 slot, 2 498 kGE trên SKY130. Đó không phải thứ vừa được tổng hợp ở đây. Đừng trộn số của hai bản.
+
+## 5. Cập nhật sau OPT2 (D45), cùng flow
+
+Core mình sau OPT2 (cây làm việc trên `ab3c862`, `L_MM` = 3), tổng hợp bằng `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-16 18:24. Số đối chiếu ở mục 1 không đổi.
+
+| Chỉ số | Core mình `m7` | Core mình sau OPT2 | Đối chiếu | Sau OPT2 / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 175,1 | 177,5 | 584,1 | 0,30 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 3,306 | 2,969 | 1,659 | 1,79 |
+| KeyGen (chu kỳ) | 8 107 | 8 195 | 5 876 | 1,39 |
+| Thời gian KeyGen (µs) | 26,80 | 24,33 | 9,75 | 2,50 |
+
+Khoảng cách xung nhịp giảm từ 1,99× xuống 1,79×; khoảng cách chu kỳ hơi tăng. Chi tiết ở `syn/report.md` mục 2.8.

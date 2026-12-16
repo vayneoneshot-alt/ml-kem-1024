@@ -61,7 +61,8 @@
 | D35 | Tài liệu spec | Tiếng Việt (giữ thuật ngữ tiếng Anh); 1 spec tổng + spec riêng từng khối |
 | D36 | Bộ vector | Một thư mục `vectors/`, chia bộ có tên (`smoke`, `basic`, `edge`, `fault`, `random`, `regression`, `block/*`), có manifest |
 | D37 | `ek` trong `dk` có hệ số ≥ q | Theo FIPS 203: Decaps chỉ kiểm hash, lấy mod q, trả khóa với `status = 0` (không kiểm modulus như kyber-py) |
-| D38 | Độ trễ bộ nhân `L_MM` | 2 tầng thanh ghi (sau `a·b` và sau `t`); chọn theo số liệu tổng hợp P2.3 |
+| D38 | Độ trễ bộ nhân `L_MM` | 2 tầng thanh ghi (sau `a·b` và sau `t`); chọn theo số liệu tổng hợp P2.3. **Thay bằng D45 (3 tầng)** |
+| D45 | Độ trễ bộ nhân `L_MM` = 3 (OPT2) | Thêm thanh ghi đầu vào `(a, b)` của `mmul` để cắt đường tổng hợp dài nhất |
 
 ---
 
@@ -343,6 +344,13 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Đã cân nhắc và bỏ: nạp trước (prefetch) seed của đa thức sau khi BMS đang chạy.** Mô hình cho lợi khoảng 135 chu kỳ, ít hơn `SEED`, mà cần ctrl chạy chồng lệnh.
 - **Hệ quả:** thêm mux 8:1 rộng 256 bit ở `regfile` và mạch tạo trạng thái seed ở `keccak` (hằng theo `kmode`, `nb`). Chương trình 317 → 219 lệnh. Assembler coi `SEED` là init + hấp thụ xong (MC5 giữ nguyên). Thời gian không phụ thuộc dữ liệu (D23).
 
+### D45. Độ trễ bộ nhân `L_MM` = 3 (OPT2) — `ĐÃ CHỌN` (2026-12-16, thay D38)
+- **Chọn:** `L_MM = 3`: `mmul` có thêm thanh ghi ở đầu vào `(a, b)` (`LAT = 3`), sau đó như `LAT = 2`. `L_BF = 5`, `L_BMW = 10`. Mọi thứ khác của `poly_alu` tính theo `L` nên không đổi.
+- **Lý do:** tổng hợp giữ phân cấp (`scripts/run_synhier.sh`, `syn/report.md` mục 2.7) cho thấy đường dài nhất 3,52 ns (bản giữ phân cấp) gồm ba đoạn gần bằng nhau: chọn toán hạng và cộng Karatsuba 1,37 ns, nối `y` 0,77 ns, nhân 12 × 12 1,35 ns. Một thanh ghi giữa `y` và bộ nhân chia đường thành hai đoạn khoảng 2,2 và 1,4 ns.
+- **Không chọn:** nhân bản thanh ghi chọn `pc0.p` (20 bản): Yosys gộp lại (`opt_merge`) trừ khi dùng module `keep_hierarchy`; và cả khi giữ được thì chu kỳ không tốt hơn (+0,054 ns, diện tích +2,6 %). Đặt thanh ghi trước `y` (ở đầu vào `bf_unit`, 36 flip-flop mỗi làn thay vì 24): tính từ độ dài ba đoạn thì cũng cho khoảng 2,2 ns nhưng tốn nhiều flip-flop hơn; chưa thử trên RTL.
+- **Hệ quả:** NTT 245 → 252, NTT⁻¹ 312 → 320, BMM 135 → 137, BMS 71 → 73 chu kỳ. KeyGen 8 107 → 8 195 (+1,1 %), Encaps 8 768 → 8 876, Decaps 11 964 → 12 116 (số trung bình 2 148 bài). Chu kỳ nhỏ nhất (làm phẳng, Nangate45) 3,306 → 2,969 ns; logic 175,1 → 177,5 kGE. `mmul` chạy LAT 0..3 trong `tb_mmul`, `tb_bf_unit`.
+- **Còn lại sau D45:** đường dài nhất chuyển sang `codec` (`r0_bank_q` → `buf_q`), rồi đọc RAM và ghi RAM sau `mmul`.
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -448,3 +456,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Thêm D43 (Keccak 2 vòng/chu kỳ, OPT3.5), thay D7 |
 | 2026-12-16 | Bỏ D43, quay lại D7 (diện tích) |
 | 2026-12-16 | Thêm D44 (lệnh gộp `SEED`, OPT3.6) |
+| 2026-12-16 | Thêm D45 (`L_MM` = 3, OPT2), thay D38 |

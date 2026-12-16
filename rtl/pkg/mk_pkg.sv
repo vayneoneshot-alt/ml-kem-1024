@@ -25,9 +25,10 @@ package mk_pkg;
     localparam int unsigned ROM_DEPTH  = 512;
     localparam int unsigned PC_W       = 9;
     localparam int unsigned CLEAR_LEN  = 512;           // chu ky ghi 0 cua clear_eng (A.5)
-    // do tre bo nhan mod q (spec NTT/ALU 3.2): 0, 1 hoac 2 tang thanh ghi.
-    // Da chot L_MM = 2 (D38, so lieu tong hop P2.3).
-    localparam int unsigned L_MM       = 2;
+    // do tre bo nhan mod q (spec NTT/ALU 3.2): 0..3 tang thanh ghi.
+    // L_MM = 2 la gia tri chot o D38 (so lieu tong hop P2.3); OPT2 (D45) nang len 3 de cat duong tong hop
+    // dai nhat (them thanh ghi dau vao cua mmul).
+    localparam int unsigned L_MM       = 3;
 
     typedef logic [COEF_W-1:0]  coef_t;
     typedef logic [WORD_W-1:0]  word_t;

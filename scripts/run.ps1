@@ -6,9 +6,10 @@
 #   .\scripts\run.ps1 core                       # testbench ca core (mlkem_top), nhan +plusarg
 #   .\scripts\run.ps1 wave clear_eng +wave_to=2000 +wave_stop   # mo phong roi mo GTKWave
 #   .\scripts\run.ps1 syn mlkem_top --flat       # tong hop Yosys (--flat / --mem / --netlist)
+#   .\scripts\run.ps1 synhier mlkem_top 10 40  # dinh vi duong dai nhat (giu phan cap)
 #   .\scripts\run.ps1 mut                        # mutation test;  cov: coverage
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('gen', 'model', 'lint', 'block', 'core', 'syn', 'wave', 'mut', 'cov', 'menu', 'synpdk', 'synpdkref')][string]$Cmd,
+    [Parameter(Mandatory = $true)][ValidateSet('gen', 'model', 'lint', 'block', 'core', 'syn', 'wave', 'mut', 'cov', 'menu', 'synpdk', 'synpdkref', 'synhier')][string]$Cmd,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 $root = Split-Path -Parent $PSScriptRoot

@@ -84,6 +84,42 @@ Khi đọc số:
 - RAM được dựng bằng flip-flop (thư viện không có SRAM), nên bảng tách riêng diện tích RAM và logic.
 - Tần số là ước tính trước layout (không trễ dây, không cây clock), một góc typical 1,1 V, 25 °C.
 
+## 2b. Định vị đường dài nhất: synhier
+
+Dùng khi cần biết đường 3,306 ns đi **từ thanh ghi nào tới thanh ghi nào, qua module nào** (ví dụ trước khi làm OPT2). Báo cáo của `synpdk` không trả lời được vì netlist làm phẳng mất tên.
+
+```bash
+bash scripts/run_synhier.sh mlkem_top 10 40
+```
+
+Từ PowerShell: `.\scripts\run.ps1 synhier mlkem_top 10 40`.
+
+Ba đối số, bỏ được cả ba: khối (mặc định `mlkem_top`), chu kỳ ràng buộc ns (mặc định 10), số đường xấu nhất lấy ra (mặc định 40, mỗi điểm cuối một đường).
+
+Script dùng cùng thư viện, cùng `dfflibmap` + `abc -D` và cùng OpenSTA như `synpdk`, khác ở chỗ:
+
+- **Giữ phân cấp** (không `flatten`), nên đường đi mang tên module, ví dụ `g_lane[6].u_bf/u_mmul/...`.
+- Chạy `autoname` nên cell flip-flop mang tên thanh ghi (`pc[0]_DFF_X1_Q_8`, `x1_DFF_X1_Q_1`).
+- Không có bước suy ra bộ nhớ và không kiểm latch. Nhanh hơn `synpdk`.
+
+Kết quả trong `build/<khối>/syn_hier/`:
+
+| File | Nội dung |
+|---|---|
+| `summary.txt` | Chu kỳ nhỏ nhất ước tính, và các đường xấu nhất gom theo module và theo thanh ghi |
+| `groups.txt` | Bảng gom đầy đủ: số đường theo cặp (điểm đầu → điểm cuối) |
+| `paths.txt` | Từng đường: điểm đầu, điểm cuối, slack |
+| `timing.txt` | Phần `##### WORST`: đường xấu nhất từng cell, có tên net và fanout |
+| `netlist.v` | Netlist phân cấp |
+
+Cách đọc:
+
+- Xem `summary.txt` trước. Nếu hầu hết các đường cùng một cặp thanh ghi thì đó là điểm nghẽn; nếu rải ra nhiều cặp thì sửa một chỗ không đủ.
+- Phần `##### WORST` trong `timing.txt` cho thấy đường qua những cell nào (ví dụ chuỗi `BUF`, `MUX2`, `XOR2`, `AOI`) để biết thời gian mất ở mux đọc RAM, phép trừ hay bộ nhân.
+- **Đây là số định vị, không phải số chính thức.** Giữ phân cấp làm ABC tối ưu từng module riêng nên chu kỳ nhỏ nhất lệch vài phần trăm so với `synpdk`. Chỉ lấy chu kỳ từ `synpdk`. Sau khi sửa RTL, đo lại bằng `synpdk` rồi đặt cạnh các bảng trong `syn/anchor_ref.md`.
+- Chạy cả `mlkem_top` có thể mất vài phút và nhiều RAM (xem mục "Tăng bộ nhớ cho WSL"). Thử trước bằng một khối nhỏ, ví dụ `poly_alu`, chạy khoảng 10 giây.
+- Ví dụ đã chạy thử: `poly_alu` cho 3,322 ns, đường từ `pc` (thanh ghi pha của `poly_alu`) tới `x1` của `mmul` trong `bf_unit`. Đây là kiểm tra script chạy đúng, không phải kết luận cho cả core.
+
 ## 3. So sánh với công trình đối chiếu (cùng thư viện Nangate45)
 
 Công trình đối chiếu (`mlkem1024_unprotected_ba62b09`) do tác giả khác làm trên SKY130 (130 nm). Để so diện tích cho công bằng, chạy RTL của họ qua **đúng flow của mục 2** (cùng thư viện Nangate45, cùng `dfflibmap` + `abc -D`, cùng OpenSTA).

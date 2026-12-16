@@ -6,7 +6,7 @@
 | Ngày | 2026-12-16 |
 | Module RTL | `poly_alu` (gồm 8 `bf_unit`: 4 làn dùng chung, 4 làn chỉ cho BMS; ROM zeta, bộ lập lịch) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 (mục 4.3, 4.4, 5) |
-| Quyết định | D8 (4 butterfly), D9 (Barrett), D38 (`L_MM = 2`), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
+| Quyết định | D8 (4 butterfly), D9 (Barrett), D38, D45 (`L_MM = 3`), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
 | Chuẩn | FIPS 203 Alg. 9 (NTT), 10 (NTT⁻¹), 11 (MultiplyNTTs), 12 (BaseCaseMultiply) |
 | Mô hình tham chiếu | `model/alu.py` (chức năng), `model/alu_cycle.py` (theo chu kỳ, D26) — khớp nhau và khớp kyber-py; core chạy với mô hình theo chu kỳ đạt `smoke`, `basic`, `fault` |
 
@@ -64,18 +64,19 @@ t = (x * 5039) >> 24          // 5039 = floor(2^24 / q), x*5039 < 2^37
 r = x - t * q                 // 0 <= r < 2q   (đã kiểm vét cạn mọi x)
 mmul(a, b) = (r >= q) ? r - q : r
 ```
-Bốn bộ `mmul` (một cho mỗi làn). Độ trễ `L_MM` chu kỳ (0, 1 hoặc 2 tầng thanh ghi) ghi trong package; bộ lập lịch tính theo hằng số này. **Đã chốt `L_MM = 2` (D38)**: `L_BF = 4`, NTT 245 chu kỳ, NTT⁻¹ 312, `L_BMW = 8`.
+Bốn bộ `mmul` (một cho mỗi làn). Độ trễ `L_MM` chu kỳ (0 đến 3 tầng thanh ghi) ghi trong package; bộ lập lịch tính theo hằng số này. **Hiện là `L_MM = 3` (D45, OPT2)**: `L_BF = 5`, NTT 252 chu kỳ, NTT⁻¹ 320, `L_BMW = 10`. Trước đó là `L_MM = 2` (D38): `L_BF = 4`, NTT 245, NTT⁻¹ 312, `L_BMW = 8`.
 
 **Giải thích: độ trễ nhân `L_MM` là gì, vì sao phải chọn (hỏi đáp 2026-12-04).**
 - `mmul` là một chuỗi tính nối tiếp: nhân `a·b` (12 × 12 bit), nhân `x·5039`, nhân `t·q`, trừ, so sánh rồi trừ q. Tín hiệu phải chạy hết chuỗi này trong một chu kỳ clock nếu không có thanh ghi ở giữa.
 - `L_MM` là số tầng thanh ghi chèn vào chuỗi đó, cũng là số chu kỳ từ lúc đưa `a`, `b` vào tới lúc có kết quả:
   - `L_MM = 0`: không có thanh ghi; cả chuỗi (cộng thêm phần đọc RAM và cộng/trừ của butterfly) nằm trong một chu kỳ. Đường dài nhất rất dài nên tần số clock tối đa của cả chip thấp.
   - `L_MM = 1`: một thanh ghi, thường đặt sau `a·b`. Đường dài nhất còn khoảng một nửa.
-  - `L_MM = 2`: hai thanh ghi (sau `a·b` và sau `t`). Đường ngắn nhất, clock chạy nhanh nhất.
+  - `L_MM = 2`: hai thanh ghi (sau `a·b` và sau `t`). Chọn ở D38.
+  - `L_MM = 3` (D45, OPT2): như 2, thêm một thanh ghi **đầu vào** `(a, b)` trước phép nhân 12 × 12. Đường "chọn toán hạng → `y` → nhân" (3,3 ns, chiếm 39 % + 22 % + 39 %) bị cắt giữa `y` và bộ nhân.
 - Đổi lại, mỗi tầng thanh ghi làm mỗi lệnh dài thêm vài chu kỳ (bảng 4.3–4.5: từ `L_MM` = 0 lên 2, NTT thêm 14 chu kỳ, NTT⁻¹ thêm 16, mỗi BMM thêm 4) và tốn thêm vài chục flip-flop mỗi làn. Thời gian thực của một op = số chu kỳ × chu kỳ clock. Số chu kỳ tăng ít, còn clock có thể nhanh lên nhiều, nên thường `L_MM` lớn hơn lại nhanh hơn.
 - Phải chọn trước P2.4, vì `L_MM` là hằng số mà bộ lập lịch của `poly_alu`, công thức số chu kỳ, assertion thời gian và mô hình `alu_cycle.py` đều dùng. Chọn dựa trên số liệu tổng hợp của `mmul` (độ dài đường dài nhất, số cell) ở P2.3.
 
-**RTL (P2.3):** `rtl/mmul/mk_mmul.sv`, tham số `LAT` (mặc định `L_MM` trong `mk_pkg`). `LAT = 1`: thanh ghi sau `x = a·b`. `LAT = 2`: thanh ghi sau `x` và sau `t` (giữ cả `x`). Pipeline luôn chạy, không có enable; `rst_n` và `clr` xóa mọi thanh ghi. Assertion: đầu vào ≥ q.
+**RTL (P2.3):** `rtl/mmul/mk_mmul.sv`, tham số `LAT` (mặc định `L_MM` trong `mk_pkg`). `LAT = 1`: thanh ghi sau `x = a·b`. `LAT = 2`: thanh ghi sau `x` và sau `t` (giữ cả `x`). `LAT = 3` (D45): thêm thanh ghi `ai`, `bi` ở đầu vào rồi như `LAT = 2`. Pipeline luôn chạy, không có enable; `rst_n` và `clr` xóa mọi thanh ghi. Assertion: đầu vào ≥ q.
 
 **Số liệu tổng hợp (P2.3, Yosys 0.46 `synth -flatten`, cổng logic chung, chưa có thư viện công nghệ).** "Độ sâu" là số tầng cổng trên đường dài nhất giữa hai thanh ghi hoặc giữa cổng vào/ra (`ltp -noff`). Đây là thước đo tương đối, không phải nano giây, chỉ dùng để so các giá trị `L_MM` khi chọn D38; số báo cáo của cả core là số Nangate45 ở `syn/report.md` mục 2.
 
@@ -164,10 +165,10 @@ Tính toán tại chỗ; tầng sau đọc word mà tầng trước ghi. Bộ l�
 
 Số chu kỳ đo bằng `model/alu_cycle.py` (từ lệnh đọc đầu tiên tới `done`, `L_BF = L_MM + 2`):
 
-| Lệnh | Công thức | `L_MM` = 0 | 1 | 2 |
-| :--- | :--- | :---: | :---: | :---: |
-| NTT | 224 + 7 × (`L_BF` − 1) | 231 | 238 | 245 |
-| NTT⁻¹ | 288 + 8 × (`L_BF` − 1) | 296 | 304 | 312 |
+| Lệnh | Công thức | `L_MM` = 0 | 1 | 2 | 3 |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| NTT | 224 + 7 × (`L_BF` − 1) | 231 | 238 | 245 | 252 |
+| NTT⁻¹ | 288 + 8 × (`L_BF` − 1) | 296 | 304 | 312 | 320 |
 
 **Quan sát (P1.6):** vì mỗi tầng phát đọc từ word thấp lên cao, word ghi muộn nhất của tầng trước luôn được tầng sau đọc muộn; bỏ hẳn khoảng chờ giữa các tầng vẫn đúng khi `L_BF` nhỏ (đã thử `L_MM` = 0..2, tiết kiệm khoảng 12 chu kỳ mỗi NTT). Spec **giữ** khoảng chờ cho đơn giản và để assertion A3 dễ kiểm; đây là một hướng tối ưu cho sau (D25).
 
@@ -190,12 +191,12 @@ h  = acc ? madd(dst_old, c) : c
 - Làn 0, 1, 2 ở chế độ CT với `a = 0` (tức phép nhân rời): `P0 = a0·b0`, `P1 = a1·b1`, `P2 = (a0 + a1)·(b0 + b1)`. Cặp 0 lấy `f`, `g` thẳng từ RAM; cặp 1 lấy bản đã chốt ở chu kỳ trước (vì RAM đọc `dst` ở c0+1 làm đổi thanh ghi đọc của bank đó).
 - Kết quả chốt vào thanh ghi ở `e + L_MM`. Làn 3 ở chế độ CT với `a = P0`, `b = P1`, `z = γ` cho thẳng `c0 = P0 + P1·γ` ở `e + 2·L_MM + 1`; cùng lúc `c1 = P2 − P0 − P1` đi qua `L_MM + 1` thanh ghi.
 - Chốt `c0`, `c1` thêm một lần, nên có ở `e + 2·L_MM + 2`. Cặp 0 được giữ một chu kỳ; ở `c0 + 4 + 2·L_MM` ghi cả word, cộng `dst` cũ nếu `acc = 1` (word `dst` cũ đi qua hàng đợi `2·L_MM + 2` thanh ghi).
-- Với `L_MM = 2`: `L_BMW = 8`, BMM 135 chu kỳ, khớp mô hình.
+- Với `L_MM = 2`: `L_BMW = 8`, BMM 135 chu kỳ; với `L_MM = 3`: `L_BMW = 10`, BMM 137. Khớp mô hình.
 
 **BMS 1 word/chu kỳ (D42, OPT3.4).** BMS thêm 4 làn `bf_unit` (làn 4–7) để làm cả hai cặp cùng lúc:
 - Word `w` bắt đầu ở `c0` (chu kỳ có `si_valid`): `r0` đọc `g[w]`, `r1` đọc `dst[w]` cũ (khi `acc = 1`). Vì đọc cùng chu kỳ nên `dst` và `g` **PHẢI** khác parity (A4).
 - Ở `c0 + 1`: cặp 0 vào làn 0–2, cặp 1 vào làn 4–6 (tầng A). Tầng B: làn 3 với `γ = γ_{2w}`, làn 7 với `γ_{2w+1} = −γ_{2w}`. Cặp 1 có bộ thanh ghi `P0, P1, P2, c0`, hàng `c1` riêng.
-- Ghi `dst[w]` ở `c0 + 3 + 2·L_MM` (= `c0 + 7` khi `L_MM = 2`), sớm hơn BMM 1 chu kỳ vì cả hai cặp vào tầng A cùng lúc. Word `dst` cũ dùng chung hàng đợi `2·L_MM + 2` thanh ghi (lấy từ `r1` thay vì `r0`).
+- Ghi `dst[w]` ở `c0 + 3 + 2·L_MM` (= `c0 + 7` khi `L_MM = 2`, `c0 + 9` khi `L_MM = 3`), sớm hơn BMM 1 chu kỳ vì cả hai cặp vào tầng A cùng lúc. Word `dst` cũ dùng chung hàng đợi `2·L_MM + 2` thanh ghi (lấy từ `r1` thay vì `r0`).
 - Không có xung đột bank giữa các word liền nhau: mọi lần đọc của word `w` là `{slot, w}` của `g` và `dst`, hai slot khác parity nên khác bank; lần ghi ở cổng `w0`, không chung cổng với đọc.
 - Đã thử phương án giữ bản đồ slot cũ và đọc `dst[w]` trễ một chu kỳ (cùng lúc `g[w+1]`): không được, vì `bank = parity(slot) XOR parity(w)` nên `w` và `w + 1` cùng parity khoảng một nửa số lần (ví dụ 1 và 2), `alu_cycle.py` bắt xung đột ngay. Vì vậy KeyGen đổi slot `ê/t̂` sang parity 1 (spec Ctrl/Mem A.3).
 - BMM giữ 2 chu kỳ/word (cần 3 lần đọc `f`, `g`, `dst` mỗi word, chỉ có 2 cổng).
@@ -220,8 +221,8 @@ h  = acc ? madd(dst_old, c) : c
 
 | Lệnh | Số chu kỳ |
 | :--- | :--- |
-| BMM | 127 + `L_BMW`, `L_BMW = 4 + 2·L_MM` (ghi `dst[w]` ở chu kỳ `2w + L_BMW`); RTL P2.4 khớp, `L_MM = 2`: 135 |
-| BMS | ≥ 64 + 3 + 2·`L_MM` (71 khi `L_MM = 2`, luồng luôn có word), thực tế phụ thuộc tốc độ `sample_ntt`/Keccak (chỉ phụ thuộc ρ). Trước D42: ≥ 128 + 7 |
+| BMM | 127 + `L_BMW`, `L_BMW = 4 + 2·L_MM` (ghi `dst[w]` ở chu kỳ `2w + L_BMW`); RTL P2.4 khớp, `L_MM = 2`: 135, `L_MM = 3`: 137 |
+| BMS | ≥ 64 + 3 + 2·`L_MM` (71 khi `L_MM = 2`, 73 khi `L_MM = 3`, luồng luôn có word), thực tế phụ thuộc tốc độ `sample_ntt`/Keccak (chỉ phụ thuộc ρ). Trước D42: ≥ 128 + 7 |
 
 ### 4.5. ADD, SUB
 - Mỗi word: đọc `a[w]` (`r0`) và `b[w]` (`r1`), 4 làn `madd`/`msub`, ghi `dst[w]` (`w0`).
@@ -275,3 +276,4 @@ Bản đồ slot cụ thể: spec Ctrl/Mem/HostIF mục A.3.
 | v0.5 | 2026-12-04 | P2.4: RTL `poly_alu` (mục 2: thời gian `start`/`done`; mục 4.4: ánh xạ BaseMul lên 4 làn). Kiểm: khớp từng chu kỳ vết của `alu_cycle.py` (72 bài) và kyber-py (104 bài). Lịch không đổi |
 | v0.6 | 2026-12-05 | Mục 3.2: ghi rõ bảng số generic chỉ dùng để chọn `L_MM` |
 | v0.7 | 2026-12-16 | OPT3.4, D42: BMS 1 word/chu kỳ với 8 làn `bf_unit` (4.4); đọc `g`, `dst` cùng chu kỳ nên ràng buộc slot mới `parity(dst) ≠ parity(g)` (mục 5, A4); BMS ghi ở `c0 + 3 + 2·L_MM`. `alu_cycle.py` và vết `trace.vec` cập nhật; testbench khớp từng chu kỳ. BMM, NTT, ADD/SUB không đổi |
+| v0.8 | 2026-12-16 | OPT2, D45: `L_MM = 3` (thêm thanh ghi đầu vào `mmul`); bảng số chu kỳ thêm cột `L_MM` = 3 (NTT 252, NTT⁻¹ 320, BMM 137, BMS 73); testbench `poly_alu` tính số chu kỳ theo `L_MM` |

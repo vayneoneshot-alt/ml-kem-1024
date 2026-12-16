@@ -7,6 +7,8 @@
 //   0: to hop hoan toan
 //   1: thanh ghi sau x
 //   2: thanh ghi sau x va sau t
+//   3: nhu 2, them thanh ghi DAU VAO (a, b) truoc phep nhan 12 x 12 (OPT2, D45): cat duong
+//      "chon toan hang -> y -> nhan" cua bf_unit (syn/report.md muc 2.7)
 // Pipeline luon chay (khong co enable); rst_n va clr xoa moi thanh ghi.
 module mk_mmul
     import mk_pkg::*;
@@ -22,16 +24,36 @@ module mk_mmul
 );
     localparam int unsigned XW = 2 * COEF_W;            // 24
 
+    localparam int unsigned LIN = (LAT >= 3) ? 1 : 0;  // co thanh ghi dau vao
+    localparam int unsigned LC  = LAT - LIN;           // so tang trong loi (0..2)
+
+    coef_t             ai, bi;                          // dau vao sau thanh ghi (neu co)
     logic [XW-1:0]     x0, x1, x2;
     logic [COEF_W-1:0] t1, t2;
     logic [XW+12:0]    xm;                              // x * 5039 < 2^37
     logic [XW-1:0]     tq;
     logic [COEF_W:0]   r;
 
-    // ---- tang 0: nhan
-    assign x0 = XW'(a) * XW'(b);
+    // ---- thanh ghi dau vao (chi LAT = 3)
+    if (LIN == 1) begin : g_in
+        always_ff @(posedge clk) begin
+            if (!rst_n || clr) begin
+                ai <= '0;
+                bi <= '0;
+            end else begin
+                ai <= a;
+                bi <= b;
+            end
+        end
+    end else begin : g_nin
+        assign ai = a;
+        assign bi = b;
+    end
 
-    if (LAT >= 1) begin : g_r1
+    // ---- tang 0: nhan
+    assign x0 = XW'(ai) * XW'(bi);
+
+    if (LC >= 1) begin : g_r1
         always_ff @(posedge clk) begin
             if (!rst_n || clr) x1 <= '0;
             else               x1 <= x0;
@@ -44,7 +66,7 @@ module mk_mmul
     assign xm = (XW+13)'(x1) * (XW+13)'(BARRETT_M);
     assign t1 = COEF_W'(xm >> BARRETT_S);
 
-    if (LAT >= 2) begin : g_r2
+    if (LC >= 2) begin : g_r2
         always_ff @(posedge clk) begin
             if (!rst_n || clr) begin
                 x2 <= '0;
@@ -65,7 +87,7 @@ module mk_mmul
     assign p  = (r >= (COEF_W+1)'(Q)) ? coef_t'(r - (COEF_W+1)'(Q)) : coef_t'(r);
 
 `ifndef SYNTHESIS
-    initial if (LAT > 2) $fatal(1, "mk_mmul: LAT = %0d, chi ho tro 0..2", LAT);
+    initial if (LAT > 3) $fatal(1, "mk_mmul: LAT = %0d, chi ho tro 0..3", LAT);
     always @(posedge clk)
         if (rst_n && !clr && (32'(a) >= Q || 32'(b) >= Q))
             $fatal(1, "ASSERT mmul: dau vao >= q (a=%0d b=%0d)", a, b);

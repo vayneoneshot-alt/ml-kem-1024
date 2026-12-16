@@ -150,7 +150,77 @@ Diện tích logic theo khối (µm²):
 
 Diện tích logic tăng nhanh hơn số chu kỳ giảm (+41,5 % so với −24,8 %). Tính cả RAM, vốn chiếm 79 % diện tích tổng và gần như không đổi, thì OPT3 có lợi. Trên chip thật RAM là macro SRAM nhỏ hơn nhiều, nên kết luận nằm ở giữa hai con số trên.
 
-**Đường tới hạn:** 3,306 ns, dài hơn `m5` 0,089 ns. Netlist làm phẳng không còn tên nên chưa xác định được điểm đầu và cuối; chưa rõ do `poly_alu` có thêm 4 làn hay do chỗ khác. Chưa tối ưu.
+**Đường tới hạn:** 3,306 ns, dài hơn `m5` 0,089 ns. Netlist làm phẳng không còn tên nên chưa xác định được điểm đầu và cuối; chưa rõ do `poly_alu` có thêm 4 làn hay do chỗ khác. Đã định vị ở mục 2.7 và rút ngắn bằng OPT2 ở mục 2.8.
+
+### 2.7. Định vị đường tới hạn bằng tổng hợp giữ phân cấp (`m7`)
+
+`scripts/run_synhier.sh mlkem_top 10 40`, 2026-12-16 17:32, commit `ab3c862`. Cùng thư viện và `abc -D 10000` như `synpdk`, nhưng giữ phân cấp và đặt tên cell bằng `autoname`. Chu kỳ nhỏ nhất ở bản này là **3,522 ns** (bản làm phẳng chính thức: 3,306 ns); chỉ dùng để định vị, không thay số chính thức.
+
+**Kết quả.** Cả 40 đường xấu nhất (slack 6,478 đến 6,94 ns, tức 3,06 đến 3,52 ns) cùng một họ: `u_alu/pc[0]` hoặc `u_alu/op_q` → các bit `x1` của `u_alu/g_lane[n].u_bf/u_mmul`. Đường xấu nhất (lane 2) gồm ba đoạn:
+
+| Đoạn | Từ → tới (ns) | Độ dài (ns) | Nội dung |
+| :--- | :--- | ---: | :--- |
+| Chọn toán hạng | 0 → 1,37 | 1,37 | Khoảng 0,8 ns là chuỗi 9 `BUF_X1` mắc nối tiếp (fanout 10, trông như cây đệm cho tín hiệu chọn), rồi `MUX2`, rồi chuỗi `AOI21`/`OAI21` xen kẽ khớp với `madd` của Karatsuba (`lb[2] = madd(b0, b1)`, `mk_poly_alu.sv` dòng 276) |
+| `bf_unit` (nối `y`) | 1,37 → 2,14 | 0,77 | Chuỗi `AOI21`/`OAI21` xen kẽ, dạng cộng/trừ modulo |
+| `mmul` (nhân 12 × 12 và rút gọn) | 2,14 → 3,49 | 1,35 | Tới `x1` (cộng 0,03 ns setup ra 3,52) |
+
+Ba đoạn gần bằng nhau (39 %, 22 %, 39 % của 3,49 ns). Đường này không bắt đầu từ cổng đọc RAM như ghi ở mục 2.4 (`m5`) mà từ thanh ghi điều khiển `pc[0]` của `poly_alu`; RAM chỉ vào qua mux `fw`/`gw`. Họ đường này là nhánh BaseMul (Karatsuba) của `BMS`/`BMM`.
+
+**Họ đường kế tiếp (chạy lại với 3 000 đường, 17:46).** Chu kỳ nhỏ nhất ước tính theo từng họ (bản giữ phân cấp):
+
+| Họ (điểm đầu → điểm cuối) | Số đường | Chu kỳ lớn nhất (ns) | Ghi chú |
+| :--- | ---: | ---: | :--- |
+| `u_alu/pc`, `op_q` → `mmul.x1` | 110 | 3,522 | Họ đã phân tích ở trên |
+| `u_alu/op_q` → `u_poly_mem/.../rdata` | 96 | 2,856 | Logic phát địa chỉ/hazard của `poly_alu` (~1,3 ns, qua `ph_q`, `si_valid`, `r0_w`), mux địa chỉ đọc `poly_mem` (~0,5 ns), rồi cây mux đọc của RAM flip-flop (~1,0 ns) |
+| `u_poly_mem/r0_bank_q` → `u_codec/buf_q` | 75 | 2,819 | Qua `r0_data`, rồi chuỗi tổ hợp trong `codec` (~2,2 ns, Compress/đóng gói) |
+| `u_alu/op_q` → `u_poly_mem/.../mem` (ghi RAM) | 2 719 | 2,537 | Chiếm gần hết 3 000 đường; còn kéo dài dưới 2,525 ns |
+
+Nghĩa là: dù OPT2 đưa họ `mmul` xuống dưới 2,2 ns, bản giữ phân cấp vẫn kẹt ở khoảng **2,86 ns** do đường phát địa chỉ → đọc RAM, rồi 2,82 ns ở `codec` (OPT1 nhắm vào họ này, nhưng chưa đo riêng trước đây). Tức OPT2 một mình thu được tối đa khoảng 3,52 → 2,86 ns (khoảng 19 %, và khoảng 2,7 ns theo hệ số của bản làm phẳng); muốn xuống gần 2,2 ns phải xử lý cả ba họ. Đây là số bản giữ phân cấp, chưa kiểm bằng bản làm phẳng.
+
+**Thử nhân bản `pc0.p` (2026-12-16, đã bỏ).** `pc[0][7]` (bit `p`) là điểm đầu của họ `mmul` và lái khoảng 240 tải (mux `fw`, `gw`, chọn `a0..b1`, cho phép chốt `gq`/`fq`); nó qua chuỗi 9 `BUF_X1` nối tiếp (~0,8 ns). Thử thay bằng 20 bản sao, mỗi bản lái 12 tải, đo bằng `synhier poly_alu` (kết quả trong `poly_alu` đại diện cho họ này vì đường nằm gọn trong `poly_alu`):
+
+| Cách | Chu kỳ nhỏ nhất (ns) | Diện tích (µm²) |
+| :--- | ---: | ---: |
+| Gốc | 3,322 | 38 388 |
+| 20 flip-flop cùng `always_ff`, có `(* keep *)` | 3,617 | không đo |
+| 20 `mk_dup_ff` (`keep_hierarchy`) | 3,376 | 39 375 (+2,6 %) |
+
+Hai điều rút ra:
+- Yosys gộp hết bản sao về một flip-flop (`opt_merge`) ngay cả khi có `(* keep *)` trên khai báo hoặc trên khối `always`; chỉ module `keep_hierarchy` mới giữ được bản sao, và khi đó chuỗi `BUF` biến mất.
+- Dù vậy chu kỳ **không tốt hơn** (+0,054 ns): ABC bỏ chuỗi đệm nhưng dựng phép cộng `madd` của Karatsuba dài hơn (khoảng 0,8 ns thay vì 0,5 ns). Diện tích tăng nhiều hơn 20 flip-flop (khoảng +1 000 µm², trong đó 20 flip-flop chỉ cỡ 100 µm²). Đổi `abc -D` (10, 2,5, 1,8 ns) cho cùng một netlist ở cả hai bản, nên ABC trong flow này không chạy theo ràng buộc thời gian và mỗi thay đổi nhỏ về cấu trúc có thể đẩy đường găng đi chỗ khác.
+
+Kết luận: nhân bản không mang lại lợi ích ở flow này; đã hoàn lại RTL (không commit). Muốn rút ngắn đường phải cắt bằng thanh ghi (OPT2), không phải giảm fanout.
+
+### 2.8. Sau OPT2 (`L_MM` = 3, D45)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-16 18:24, cây làm việc sau OPT2 (chưa commit; trên `ab3c862`). Bản `m7` là cột so.
+
+| Chỉ số | `m7` | **Sau OPT2** | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất ước tính | 3,306 ns (302,5 MHz) | **2,969 ns (336,8 MHz)** | −10,2 % |
+| Diện tích logic | 139 699 µm² (175,1 kGE) | **141 665 µm² (177,5 kGE)** | +1,4 % |
+| Diện tích tổng | 660 198 µm² (827,3 kGE) | **662 204 µm² (829,8 kGE)** | +0,3 % |
+| Flip-flop | 68 890 | **69 333** | +443 |
+| Số cell (netlist phẳng) | 480 927 | **484 204** | +0,7 % |
+| `check`, latch | 0, 0 | 0, 0 | |
+| KeyGen (trung bình, chu kỳ) | 8 107 | **8 195** | +1,1 % |
+| Thời gian KeyGen (chu kỳ × chu kỳ nhỏ nhất) | 26,80 µs | **24,33 µs** | −9,2 % |
+
+Mức tăng flip-flop gồm 8 làn × 24 bit (thanh ghi đầu vào `ai`, `bi`) = 192, và phần còn lại do độ trễ `L` tăng thêm một tầng cho các hàng đợi (`dq` trong `bf_unit`, `c1d`, `dd`, `bp`, `pc`).
+
+**Họ đường dài nhất sau OPT2** (`synhier`, 3 000 đường, bản giữ phân cấp, chu kỳ nhỏ nhất 2,771 ns; trước OPT2 là 3,522 ns):
+
+| Họ | Chu kỳ lớn nhất (ns) |
+| :--- | ---: |
+| `u_poly_mem/r0_bank_q` → `u_codec/buf_q` | 2,771 |
+| `u_alu/same_q` → `u_poly_mem/.../rdata` (phát địa chỉ đọc RAM) | 2,701 |
+| `u_alu/.../u_mmul/x2` → `u_poly_mem/.../mem` (sau bộ nhân, ghi RAM) | 2,581 |
+
+Họ `mmul.x1` (đường cũ 3,52 ns) không còn trong 3 000 đường xấu nhất (dưới 2,56 ns). Nên đường dài nhất giờ là `codec`: `r0_bank_q` → mux dữ liệu đọc → chuỗi tổ hợp trong `codec` tới `buf_q`. Đó là việc của OPT1. Kế đó là đường đọc RAM (không đổi từ trước, 2,86 → 2,70 ở hai lần chạy khác nhau).
+
+Bản giữ phân cấp (2,771 ns) đi nhanh hơn bản làm phẳng (2,969 ns), ngược với trước OPT2 (3,522 và 3,306). Điều này cho thấy dao động của ABC giữa hai flow cỡ 0,2 ns; chỉ lấy số làm phẳng làm số chính thức.
+
+**Kiểm chức năng:** lint sạch; `mmul` (11 082 241 cặp × 4 độ trễ), `bf_unit` (LAT 0..3), `poly_alu` khớp vết `alu_cycle.py` từng chu kỳ (L = 3) và kyber-py, 5 bài lỗi cố ý bị bắt; core qua 2 148 bài (`basic`, `random`, `fault`, `edge`) trên Verilator RTL gốc. Chưa chạy Icarus và bản sv2v.
 
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
@@ -183,6 +253,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | OPT3.5: Keccak 2 vòng/chu kỳ (D43, **đã bỏ**) | 7 962–8 038 (7 999) | 8 625–8 701 (8 662) | 11 678–11 754 (11 714) | 1 911,3 / 1 911,3 |
 | OPT3.6: lệnh gộp `SEED` (D44), còn Keccak 2 vòng | 7 626–7 702 (7 663) | 8 275–8 351 (8 312) | 11 328–11 404 (11 364) | 1 895,3 / 1 895,3 |
 | **Bản cuối: OPT3.1–3.4 + 3.6, Keccak 1 vòng** | **8 070–8 146 (8 107)** | **8 731–8 807 (8 768)** | **11 928–12 004 (11 964)** | 2 087,3 / 2 087,3 |
+| **OPT2: `L_MM` = 3 (D45)** | **8 158–8 234 (8 195)** | **8 839–8 915 (8 876)** | **12 080–12 156 (12 116)** | — (chưa đo lại) |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 
