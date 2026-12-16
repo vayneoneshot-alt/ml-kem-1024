@@ -1,0 +1,16 @@
+Khoi (gom cay con)                           so lan         um^2       kGE  % tong
+$paramod$c5f4c9ee86f...657f16ddc885\poly_mem      1       693985     869.7   60.0%
+$paramod$f70daa81615...212738a\keccak_sponge      2       238494     298.9   20.6%
+$paramod$d446a23e9c2...2339599\keccak_sponge      1        91379     114.5    7.9%
+$paramod\poly_alu\SW...000000000000000000101      1        71760      89.9    6.2%
+mlkem_core (phan rieng cua top)                   1        26425      33.1    2.3%
+$paramod\poly_cmp\SW...000000000000000000101      1        15687      19.7    1.4%
+$paramod\poly_pack\S...000000000000000000101      1        12423      15.6    1.1%
+$paramod\poly_unpack...000000000000000000101      1         3578       4.5    0.3%
+sample_ntt                                        1         1782       2.2    0.2%
+mlkem_ucode_rom                                   1         1382       1.7    0.1%
+$paramod\sample_cbd2...000000000000000000101      1          426       0.5    0.0%
+
+Tong                               1157319.4 um^2 =    1450.3 kGE
+  bo nho (poly_slot)                691185.0 um^2 =     866.1 kGE
+  logic (tru bo nho)                466134.4 um^2 =     584.1 kGE

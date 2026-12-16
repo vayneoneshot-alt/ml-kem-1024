@@ -8,7 +8,7 @@
 #   .\scripts\run.ps1 syn mlkem_top --flat       # tong hop Yosys (--flat / --mem / --netlist)
 #   .\scripts\run.ps1 mut                        # mutation test;  cov: coverage
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('gen', 'model', 'lint', 'block', 'core', 'syn', 'wave', 'mut', 'cov', 'menu', 'synpdk')][string]$Cmd,
+    [Parameter(Mandatory = $true)][ValidateSet('gen', 'model', 'lint', 'block', 'core', 'syn', 'wave', 'mut', 'cov', 'menu', 'synpdk', 'synpdkref')][string]$Cmd,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 $root = Split-Path -Parent $PSScriptRoot

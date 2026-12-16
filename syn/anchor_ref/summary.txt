@@ -1,0 +1,35 @@
+===== TONG HOP CONG TRINH DOI CHIEU (mlkem_core) VOI THU VIEN NangateOpenCellLibrary_typical.lib =====
+Ngay: 2026-12-16 17:08   ma nguon: /mnt/c/hoctap/PROJECT_2/mlkem1024_unprotected_ba62b09/mlkem1024_unprotected_ba62b09
+SHA-256 thu vien: 8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1
+Cong cu: Yosys 0.46+135, OpenSTA 2.0.17
+Flow: giong run_synpdk.sh (dfflibmap + abc -D 10000 ms, set_driving_cell BUF_X1, set_load 10)
+
+Khoi (gom cay con)                           so lan         um^2       kGE  % tong
+$paramod$c5f4c9ee86f...657f16ddc885\poly_mem      1       693985     869.7   60.0%
+$paramod$f70daa81615...212738a\keccak_sponge      2       238494     298.9   20.6%
+$paramod$d446a23e9c2...2339599\keccak_sponge      1        91379     114.5    7.9%
+$paramod\poly_alu\SW...000000000000000000101      1        71760      89.9    6.2%
+mlkem_core (phan rieng cua top)                   1        26425      33.1    2.3%
+$paramod\poly_cmp\SW...000000000000000000101      1        15687      19.7    1.4%
+$paramod\poly_pack\S...000000000000000000101      1        12423      15.6    1.1%
+$paramod\poly_unpack...000000000000000000101      1         3578       4.5    0.3%
+sample_ntt                                        1         1782       2.2    0.2%
+mlkem_ucode_rom                                   1         1382       1.7    0.1%
+$paramod\sample_cbd2...000000000000000000101      1          426       0.5    0.0%
+
+Tong                               1157319.4 um^2 =    1450.3 kGE
+  bo nho (poly_slot)                691185.0 um^2 =     866.1 kGE
+  logic (tru bo nho)                466134.4 um^2 =     584.1 kGE
+(1 GE = NAND2_X1 = 0.798000 um^2; bo nho = module poly_slot; chi tiet: area_hier.txt)
+
+Flip-flop (cay phan cap)              95555
+Latch                                     0
+So cell (cay phan cap)               735821
+Van de do 'check' bao                     0
+
+Chu ky rang buoc (ns)                10.000
+Slack xau nhat reg->reg (ns)     8.341   DAT
+Chu ky nho nhat uoc tinh (ns)         1.659
+Tan so uoc tinh (MHz)                 602.8   (truoc layout)
+Slack reset async (recovery, khong co cay buffer): -38.874 ns  <- ky vat cua flow, bo qua khi tinh tan so
+Duong toi han: build/ref/syn_pdk/timing.txt

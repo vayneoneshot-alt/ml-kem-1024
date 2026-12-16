@@ -83,3 +83,140 @@ Khi đọc số:
 
 - RAM được dựng bằng flip-flop (thư viện không có SRAM), nên bảng tách riêng diện tích RAM và logic.
 - Tần số là ước tính trước layout (không trễ dây, không cây clock), một góc typical 1,1 V, 25 °C.
+
+## 3. So sánh với công trình đối chiếu (cùng thư viện Nangate45)
+
+Công trình đối chiếu (`mlkem1024_unprotected_ba62b09`) do tác giả khác làm trên SKY130 (130 nm). Để so diện tích cho công bằng, chạy RTL của họ qua **đúng flow của mục 2** (cùng thư viện Nangate45, cùng `dfflibmap` + `abc -D`, cùng OpenSTA).
+
+```bash
+bash scripts/run_synpdkref.sh
+```
+
+Từ PowerShell: `.\scripts\run.ps1 synpdkref`.
+
+Tham số, bỏ được cả hai:
+
+- **Thư mục mã nguồn** của công trình đối chiếu (thư mục chứa `rtl/` và `scripts/core_files.sh`). Mặc định:
+  `../mlkem1024_unprotected_ba62b09/mlkem1024_unprotected_ba62b09` (tính từ thư mục dự án). Đổi bằng tham số 1 hoặc biến `REF_DIR=<đường dẫn>`.
+- **Chu kỳ ràng buộc** (ns), mặc định 10, giống mục 2.
+
+Biến môi trường:
+
+| Biến | Ý nghĩa | Mặc định |
+|---|---|---|
+| `QUICK=1` | Chỉ tổng hợp giữ phân cấp, lấy diện tích theo khối; bỏ làm phẳng và STA (nhanh hơn nhiều) | tắt |
+| `LIBERTY` | Đường dẫn thư viện, như mục 2 | `~/pdk/freepdk45/NangateOpenCellLibrary_typical.lib` |
+| `REF_TOP` | Module top của họ | `mlkem_core` |
+| `REF_MEM` | Module bộ nhớ flip-flop của họ (tính vào "RAM") | `poly_slot` |
+
+Ví dụ chỉ lấy diện tích: `QUICK=1 bash scripts/run_synpdkref.sh`.
+
+Các bước script chạy:
+
+0. `sv2v` các file RTL của họ (danh sách file lấy từ `scripts/core_files.sh` của họ), ra `core_sv2v.v`.
+1. Tổng hợp giữ phân cấp, ra diện tích theo khối (`area_blocks.txt`).
+2. Tổng hợp làm phẳng, giữ riêng `poly_slot` như họ làm (nếu làm phẳng cả bộ nhớ thì rất nặng); kiểm vòng tổ hợp, ra netlist.
+3. OpenSTA: slack và tần số ước tính.
+
+Kết quả trong `build/ref/syn_pdk/`:
+
+| File | Nội dung |
+|---|---|
+| `summary.txt` | Bảng tóm tắt: diện tích theo khối, tổng, bộ nhớ, logic (µm² và kGE), flip-flop, slack, tần số |
+| `area_blocks.txt` | Diện tích từng khối con của top, đã cộng cả cây con |
+| `area_hier.txt` | Đầu ra gốc của Yosys `stat` |
+| `timing.txt`, `netlist.v` | Đường tới hạn và netlist (không có khi `QUICK=1`) |
+| `yosys_hier.log`, `yosys_flat.log` | Log đầy đủ |
+
+**Lưu ý khi chạy:**
+
+- Tốn bộ nhớ và thời gian hơn mục 2 vì lõi của họ có khoảng 145 000 flip-flop. Nếu Yosys báo hết bộ nhớ, xem "Tăng bộ nhớ cho WSL" bên dưới. Máy hiện cấp cho WSL khoảng 3 GB.
+- Chạy trong Ubuntu (WSL), cần `sv2v`, `yosys`, `sta`, `python3` như mục 2.
+- Ngày giờ và thư viện được ghi trong `summary.txt` để truy vết.
+
+### Lệnh đầy đủ: làm phẳng + STA ở 10 ns, diện tích tách bộ nhớ
+
+Chạy trong Ubuntu (đã `cd /mnt/c/hoctap/PROJECT_2/my_project`). Tham số 1 là thư mục mã nguồn của họ, tham số 2 là chu kỳ ràng buộc 10 ns:
+
+```bash
+bash scripts/run_synpdkref.sh ../mlkem1024_unprotected_ba62b09/mlkem1024_unprotected_ba62b09 10
+```
+
+Từ PowerShell (dùng dấu `/` trong đường dẫn):
+
+```powershell
+.\scripts\run.ps1 synpdkref ../mlkem1024_unprotected_ba62b09/mlkem1024_unprotected_ba62b09 10
+```
+
+Lệnh này chạy cả ba bước: giữ phân cấp (diện tích theo khối), làm phẳng với `poly_slot` giữ riêng (kiểm vòng tổ hợp, netlist), rồi OpenSTA ở 10 ns. Không đặt `QUICK=1`.
+
+"Không tính bộ nhớ": bộ nhớ flip-flop (module `poly_slot`, 32 bản) được tính riêng. Bảng trong `summary.txt` có ba dòng cuối:
+
+```
+Tong                  ... um^2 = ... kGE
+  bo nho (poly_slot)  ... um^2 = ... kGE
+  logic (tru bo nho)  ... um^2 = ... kGE     <- dòng dùng để so
+```
+
+Đọc kết quả:
+
+```bash
+cat build/ref/syn_pdk/summary.txt          # tóm tắt: diện tích, slack, tần số
+cat build/ref/syn_pdk/area_blocks.txt      # diện tích từng khối
+```
+
+### Tăng bộ nhớ cho WSL
+
+Mặc định WSL2 chỉ được dùng khoảng một nửa RAM Windows. Máy này có 7,7 GB RAM nên WSL chỉ có khoảng 3 GB, không đủ cho lõi của họ.
+
+1. Trong PowerShell, tạo (hoặc mở) file cấu hình:
+
+   ```powershell
+   notepad $env:USERPROFILE\.wslconfig
+   ```
+
+2. Ghi vào file (gợi ý cho máy 7,7 GB RAM):
+
+   ```ini
+   [wsl2]
+   memory=5GB
+   swap=8GB
+   ```
+
+3. Lưu file, rồi tắt WSL để áp dụng:
+
+   ```powershell
+   wsl --shutdown
+   ```
+
+4. Mở lại Ubuntu và kiểm tra:
+
+   ```bash
+   free -m
+   ```
+
+   Cột `total` của dòng `Mem:` phải ra khoảng 4 700–4 900 MB (nhân Linux giữ lại một phần nên nhỏ hơn 5 GB cấp; `free -g` làm tròn xuống nên chỉ hiện 4). Dòng `Swap:` phải ra khoảng 8 192 MB: nếu có số này là WSL đã đọc `.wslconfig`. Sau đó chạy lại `run_synpdkref.sh`.
+
+Ảnh hưởng khi tăng:
+
+- `memory` chỉ là **trần**, không phải chiếm trước. WSL dùng đến đâu lấy đến đó; không chạy gì thì Windows vẫn dùng được gần hết RAM. Tuy nhiên Linux giữ bộ đệm file, nên RAM do WSL chiếm có thể không trả về Windows ngay.
+- Đặt quá cao thì Windows thiếu RAM và máy chậm hoặc treo khi Yosys dùng hết trần. Với 7,7 GB, không nên vượt khoảng 5–6 GB; để lại ít nhất 2 GB cho Windows.
+- `swap` là bộ nhớ ảo trên đĩa (file `swap.vhdx`, chiếm tới 8 GB ổ cứng khi cần). Nó giúp tiến trình không bị hệ điều hành giết khi vượt RAM, nhưng chậm hơn RAM rất nhiều. Nếu Yosys phải dùng swap nhiều thì tổng hợp sẽ rất lâu.
+- `wsl --shutdown` **tắt mọi tiến trình đang chạy trong WSL**. Đừng chạy khi còn một lần tổng hợp hay mô phỏng đang dở.
+- Cấu hình áp dụng cho mọi bản Linux trong WSL2 của máy, không riêng Ubuntu-22.04.
+- Chưa biết lõi của họ cần chính xác bao nhiêu RAM. Nếu 5 GB vẫn hết, có thể thử 6 GB, hoặc chạy `QUICK=1` (chỉ giữ phân cấp, nhẹ hơn nhiều) để lấy diện tích trước.
+
+### Đặt hai bên cạnh nhau
+
+Cả hai công trình đều in bảng theo cùng một cách bằng `scripts/hier_area.py` (cộng diện tích cây con, tách bộ nhớ khỏi logic):
+
+```bash
+# của bạn
+python3 scripts/hier_area.py build/mlkem_top/syn_pdk/area_hier.txt --mem mk_ram_1r1w
+# của họ
+python3 scripts/hier_area.py build/ref/syn_pdk/area_hier.txt --mem poly_slot
+```
+
+So dòng **"logic (trừ bộ nhớ)"**: đó là phần diện tích không tính mảng nhớ flip-flop. Hai bên khác nhau về kiến trúc: họ có 5 lõi Keccak (bạn 1) và 32 slot nhớ (bạn 16), nên khi so nên đối chiếu từng khối chứ không chỉ tổng. Chu kỳ so riêng trong báo cáo của họ (`GATE2_REPORT.md` §6): KeyGen 5 876, Encaps 6 584, Decaps 8 988; số của bạn trừ 512 chu kỳ `CLEAR` là 7 595, 8 256, 11 452.
+
+**Giới hạn của phép so:** vẫn khác phiên bản Yosys (họ 0,33, bạn 0,46) và họ có thêm phần kiểm tra dư, `scrub`, bộ so sánh hệ số mà bạn không có. Số này vẫn tốt hơn so kGE thô giữa hai công nghệ, nhưng chưa phải so sánh tuyệt đối.

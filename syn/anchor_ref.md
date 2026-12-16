@@ -1,0 +1,89 @@
+# Mỏ neo: công trình đối chiếu trên Nangate45
+
+Số liệu cố định để làm mốc khi tối ưu core của mình. Công trình đối chiếu là `mlkem1024_unprotected_ba62b09` (bản "Gate 3 shrink": 3 lõi Keccak, 20 slot nhớ), được tổng hợp lại bằng **đúng flow của core mình**, nên so được trực tiếp.
+
+| Mục | Giá trị |
+| :--- | :--- |
+| Ngày chạy | 2026-12-16 17:08 (chạy hai lần, kết quả giống hệt nhau) |
+| Lệnh | `bash scripts/run_synpdkref.sh ../mlkem1024_unprotected_ba62b09/mlkem1024_unprotected_ba62b09 10` |
+| Thư viện | `NangateOpenCellLibrary_typical.lib`, SHA-256 `8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1` |
+| Công cụ | Yosys 0.46+135, OpenSTA 2.0.17 (sv2v: bản cài trong WSL) |
+| Flow | `dfflibmap` + `abc -D 10000` (`set_driving_cell BUF_X1`, `set_load 10`), rồi làm phẳng giữ riêng `poly_slot`, rồi OpenSTA ở 10 ns |
+| 1 GE | NAND2_X1 = 0,798 µm² |
+| Mã nguồn đối chiếu | Không có git. `core_sv2v.v` sinh ra giống hệt `syn/core/core_sv2v.v` của họ (tệp 147 897 byte) |
+| Số gốc | thư mục [`syn/anchor_ref/`](anchor_ref/): `summary.txt`, `area_blocks.txt`, `area_hier.txt`, `timing.txt` |
+
+## 1. Số của công trình đối chiếu (mỏ neo)
+
+| Chỉ số | Giá trị |
+| :--- | ---: |
+| Diện tích **logic, không tính RAM** | **466 134 µm² = 584,1 kGE** |
+| Bộ nhớ flip-flop (`poly_slot` × 20) | 691 185 µm² = 866,1 kGE |
+| Diện tích tổng | 1 157 319 µm² = 1 450,3 kGE |
+| Flip-flop | 95 555 |
+| Latch, vòng tổ hợp (`check`) | 0, 0 |
+| Chu kỳ nhỏ nhất reg→reg (ước tính) | **1,659 ns** (602,8 MHz); slack +8,341 ns ở 10 ns |
+| KeyGen / Encaps / Decaps (chu kỳ) | **5 876 / 6 584 / 8 988** |
+| Thời gian KeyGen (chu kỳ × chu kỳ nhỏ nhất) | 9,75 µs |
+
+Số chu kỳ lấy từ kết quả hồi quy của họ (`results/regression_2026-12-12/SUMMARY_core.txt`, bản Gate 3 shrink, 5 876 / 6 584 / 8 988 không ngắt quãng). Đã gồm đưa vào/ra 32 bit qua host interface và `scrub` 6 chu kỳ.
+
+Logic theo khối (kGE, đã cộng cây con):
+
+| Khối | µm² | kGE |
+| :--- | ---: | ---: |
+| Keccak (3 lõi: 114,5 dùng chung + 2 × 149,5 XOF) | 329 873 | 413,4 |
+| `poly_alu` (4 butterfly, 2 cặp base-case) | 71 760 | 89,9 |
+| `poly_cmp` + `poly_pack` + `poly_unpack` | 31 688 | 39,7 |
+| Top + ROM microcode + logic cổng của `poly_mem` | 30 607 | 38,4 |
+| `sample_ntt` + `sample_cbd2` | 2 208 | 2,8 |
+| **Tổng logic** | **466 134** | **584,1** |
+
+## 2. Core của mình so với mỏ neo (cùng flow)
+
+Core của mình: commit `2bbdaeb`, tag `m7`. Keccak 1 vòng/chu kỳ, `BMS` 1 word/chu kỳ, lệnh `SEED`.
+
+| Chỉ số | Core mình | Đối chiếu | Mình / đối chiếu |
+| :--- | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 175,1 | 584,1 | **0,30** (nhỏ hơn 3,3×) |
+| Bộ nhớ flip-flop (kGE) | 652,3 | 866,1 | 0,75 |
+| Tổng (kGE) | 827,3 | 1 450,3 | 0,57 |
+| Flip-flop | 68 890 | 95 555 | 0,72 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 3,306 | 1,659 | **1,99** (chậm gấp đôi) |
+| KeyGen (chu kỳ) | 8 107 | 5 876 | **1,38** |
+| Encaps (chu kỳ) | 8 768 | 6 584 | **1,33** |
+| Decaps (chu kỳ) | 11 964 | 8 988 | **1,33** |
+| KeyGen, trừ 512 chu kỳ `CLEAR` | 7 595 | 5 876 | 1,29 |
+| Encaps, trừ `CLEAR` | 8 256 | 6 584 | 1,25 |
+| Decaps, trừ `CLEAR` | 11 452 | 8 988 | 1,27 |
+| Thời gian KeyGen (µs) | 26,80 | 9,75 | **2,75** |
+| Logic (kGE) × chu kỳ KeyGen (triệu) | 1,42 | 3,43 | 0,41 |
+| Tổng (kGE) × chu kỳ KeyGen (triệu) | 6,71 | 8,52 | 0,79 |
+
+Logic theo khối (kGE):
+
+| Khối | Core mình | Đối chiếu |
+| :--- | ---: | ---: |
+| Keccak | 75,0 (1 lõi) | 413,4 (3 lõi) |
+| `poly_alu` | 43,9 | 89,9 |
+| Codec (pack, unpack, compare) | 13,4 | 39,7 |
+| Top, regfile, ctrl, host_if, cổng của `poly_mem` và `c_buf` | 35,5 | 38,4 |
+| Sampler (`sample_ntt` + `sample_cbd2`) | 7,1 | 2,8 |
+| **Tổng logic** | **175,1** | **584,1** |
+| Logic, bỏ Keccak | 100,1 | 170,7 |
+
+## 3. Cách đọc để dùng làm mốc tối ưu
+
+- **Hai khoảng cách chính của core mình** là xung nhịp (3,306 ns so với 1,659 ns) và số chu kỳ (nhiều hơn 25–38 %). Cộng lại thành 2,75× về thời gian. Về diện tích logic thì mình đã nhỏ hơn 3,3×, nên còn dư địa để đổi diện tích lấy tốc độ.
+- **Sampler của mình lớn hơn** (7,1 so với 2,8 kGE), do FIFO byte 16 byte, hai nhóm tách 3 byte và FIFO hệ số 12. Đây là khối duy nhất mình lớn hơn.
+- **Keccak chiếm 43 % logic của mình** (75,0 / 175,1). Một lõi đối chiếu (114,5–149,5 kGE) lớn gấp 1,5–2× lõi của mình, vì họ có thêm FIFO vào, bộ đệm prefetch và logic abort.
+- **Đường dài nhất 3,306 ns** của mình chưa xác định được điểm đầu và cuối (netlist phẳng không còn tên). Của họ khoảng 1,62 ns dữ liệu, khoảng ba mươi tầng cổng, chủ yếu `AOI21` và `OAI21` nối tiếp (chi tiết trong `timing.txt`).
+- Thử một thay đổi ở core mình thì chạy lại `scripts/run_synpdk.sh mlkem_top 10` và đặt cạnh các bảng trên. Đừng đổi flow hay thư viện giữa các lần so.
+
+## 4. Giới hạn khi dùng mỏ neo này
+
+- **Slack reset không đồng bộ của họ là âm 38,9 ns** trong `summary.txt` và `timing.txt`. Đây là ký vật của flow: `rst_n` đi qua một `BUF_X1` tới khoảng 95 000 flip-flop, không có cây buffer. Đừng dùng số này. Số đúng là nhóm reg→reg (1,659 ns).
+- **Chỉ là ước tính trước layout,** đồng hồ lý tưởng, không trễ dây, một góc typical 1,1 V 25 °C.
+- **Yosys khác phiên bản:** họ dùng 0,33, ở đây 0,46. Họ tự đo bản này trên SKY130 được 1 666 kGE tổng (`SUMMARY_syn.txt`), cùng cỡ với 1 450 kGE ở đây.
+- **Phạm vi khác nhau:** họ có thêm kiểm dư (`residue`), `scrub` bằng một xung `CLR`, bộ so sánh hệ số; mình có `clear_eng` (512 chu kỳ). Họ có 32 slot nhớ thiết kế, rút còn 20; mình có 16.
+- **Bản Gate 2 của họ khác bản này.** `GATE2_REPORT.md` ghi 5 lõi Keccak, 32 slot, 2 498 kGE trên SKY130. Đó không phải thứ vừa được tổng hợp ở đây. Đừng trộn số của hai bản.
