@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.2 |
-| Ngày | 2026-12-04 |
+| Phiên bản | v0.3 |
+| Ngày | 2026-12-16 |
 | Module RTL | `sample_cbd2`, `sample_ntt` (hai module, chung một spec) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 5) |
 | Quyết định | D4 ($\eta_1 = \eta_2 = 2$), D10 (Â on-the-fly), D23, D28 (SampleNTT không giới hạn) |
@@ -21,6 +21,7 @@ Hai module có chung giao tiếp đầu vào (luồng word 32 bit từ Keccak, m
 | `in_data` | in | 32 | Word vắt từ Keccak (`sq_data`), byte `t` ở `[8t+7:8t]` |
 | `in_valid` | in | 1 | `sq_valid` |
 | `in_ready` | out | 1 | Nối về `sq_ready` (qua mux của ctrl) |
+| `in_hi`, `in_two_ok`, `in_two` | in, in, out | 32, 1, 1 | Chỉ `sample_ntt` (D42): word thứ hai của đệm vắt (`sq_hi`), đệm còn ≥ 2 word (`sq_two_ok`), lấy cả 2 word trong lần truyền này (`sq_two`) |
 
 Quy tắc ổn định giống Keccak K3: `in_ready` chỉ hạ ngay sau một lần truyền, hoặc khi module không hoạt động.
 Với `sample_ntt`, "không hoạt động" gồm cả lúc đã nhận đủ 256 hệ số (`jcnt = 256`) và đang xả `CF`: từ đó `in_ready = 0` tới hết lệnh. Keccak không cần `sq_ready` ổn định (chỉ bên phát phải giữ `valid`), nên việc này vô hại.
@@ -110,34 +111,34 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 
 ### 3.3. Vi kiến trúc
 ```text
- in_data (4 B) ──► byte buffer BB (12 byte, FIFO) ──► tách 2 × 3 byte ──► 4 ứng viên ──► so < q
+ in_data (4/8 B) ──► byte buffer BB (16 byte, FIFO) ──► tách 2 × 3 byte ──► 4 ứng viên ──► so < q
                                                                     │
                        so_data (48 bit) ◄── gom 4 ◄── FIFO hệ số CF (12 × 12 bit) ◄┘
 ```
 
 | Thành phần | Mô tả |
 | :--- | :--- |
-| `BB` | FIFO byte độ sâu 12 (D39), bộ đếm `bcnt` (0..12). Byte cũ nhất ra trước |
+| `BB` | FIFO byte độ sâu 16 (D39 12 byte, D42 16 byte), bộ đếm `bcnt` (0..16). Byte cũ nhất ra trước |
 | Tách | Mỗi chu kỳ tách `ng` nhóm 3 byte cũ nhất (D40): `ng` là số lớn nhất ≤ 2 thỏa `bcnt ≥ 3·ng` và `cfcnt + 2·ng ≤ 12`. Mỗi nhóm cho 2 ứng viên; tối đa 4 ứng viên được so `< q` và đẩy vào `CF` theo đúng thứ tự, dừng ở hệ số thứ 256 |
 | `CF` | FIFO hệ số độ sâu 12, bộ đếm `cfcnt` (0..12), nhận tối đa 4 hệ số/chu kỳ |
 | Gom | Khi `cfcnt ≥ 4`: `so_valid = 1`, `so_data` = 4 hệ số cũ nhất (cũ nhất ở `c0`); truyền xong thì lấy 4 hệ số ra |
 | `jcnt` | Số hệ số đã nhận (0..256). Khi đạt 256, ngừng tách |
 | `wcnt` | Số word đã xuất (0..64) |
 
-**Điều kiện nhận word vào:** `in_ready = active && (jcnt < 256) && (bcnt ≤ 8)` (D39; bản đầu dùng 8 byte và `bcnt ≤ 4`, làm sampler đói 1 trong 5 chu kỳ). Một chu kỳ có thể vừa nhận 4 byte vừa tách 3 byte.
+**Điều kiện nhận word vào:** `in_ready = active && (jcnt < 256) && (bcnt ≤ 8)` (bản đầu dùng 8 byte và `bcnt ≤ 4`, làm sampler đói 1 trong 5 chu kỳ; D39). Khi nhận, nếu `in_two_ok = 1` thì lấy 8 byte (`in_two = 1`, D42), ngược lại 4 byte. Một chu kỳ có thể vừa nhận vừa tách.
 
 **Kết thúc:** khi `wcnt = 64`, phát `done`, xóa `BB` và `CF` (bỏ byte thừa), về rảnh. Keccak vẫn ở `SQUEEZE`; microcode `init` Keccak cho phiên kế tiếp.
 
 | Đại lượng | Giá trị |
 | :--- | :--- |
-| Thông lượng tách | 6 byte/chu kỳ → tối đa 4 hệ số/chu kỳ (D40; đầu vào 4 byte/chu kỳ nên thực tế bị chặn bởi Keccak) |
+| Thông lượng tách | 6 byte/chu kỳ → tối đa 4 hệ số/chu kỳ (D40); đầu vào tới 8 byte/chu kỳ (D42) |
 | Số byte cần trung bình | ≈ 472,5 B (≈ 118 word XOF) |
 | Giới hạn số vòng | **Không** (D28, FIPS 203 Appendix B). Xác suất cần > 280 lần lặp là $2^{-261}$ |
 | Phụ thuộc dữ liệu | Có, nhưng chỉ phụ thuộc `ρ` (công khai) — được phép (Spec_Top S6) |
 
-Tốc độ thực tế bị chặn bởi `poly_alu` (BaseMul 2 chu kỳ/word, spec NTT/ALU) và Keccak (24 chu kỳ/permutation mỗi 42 word).
+Từ OPT3.4, tốc độ trung bình bị chặn bởi Keccak: 24 chu kỳ hoán vị cho 168 byte; khi vắt 8 byte/chu kỳ, đệm 42 word cạn sau 21 chu kỳ rồi chờ hoán vị nền xong (D41, D42). `poly_alu` nhận 1 word/chu kỳ nên không còn chặn.
 
-**RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 96 bit, `CF` 144 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **2 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 112..547 chu kỳ (bản đầu 187..905; D39: 150..769) tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
+**RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 128 bit, `CF` 144 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **3 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 95..462 chu kỳ (bản đầu 187..905; D39: 150..769; D40: 112..547) tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
 
 ---
 
@@ -159,3 +160,4 @@ Tốc độ thực tế bị chặn bởi `poly_alu` (BaseMul 2 chu kỳ/word, s
 | :--- | :--- | :--- |
 | v0.1 | 2026-12-03 | Bản nháp đầu |
 | v0.2 | 2026-12-04 | P2.6: RTL hai module; mục 2.3, 3.3 thêm thời gian `start`/`done` của RTL; mục 1.1 nói rõ `in_ready` của `sample_ntt` hạ khi đã đủ 256 hệ số. Giao diện và hành vi không đổi |
+| v0.3 | 2026-12-16 | OPT3: `sample_ntt` FIFO byte 12 (D39), tách 2 nhóm/chu kỳ và CF 12 (D40), đầu vào 64 bit và FIFO byte 16 (D42; thêm cổng `in_hi`, `in_two_ok`, `in_two`). `sample_cbd2` không đổi |

@@ -8,6 +8,8 @@
 // Vat qua dem block (D41): khi hoan vi xong, phan rate (toi da 42 word) chep vao thanh ghi dich sqb;
 // sq_data = 32 bit thap cua sqb. Keccak hoan vi block sau ngay (nen, bg) trong luc khoi nhan doc dem;
 // dem rong va hoan vi nen xong thi nap block moi cung chu ky.
+// Vat 64 bit (D42): sq_hi = word thu hai cua dem, sq_two_ok = dem con >= 2 word; khoi nhan dat
+// sq_two cung lan truyen de lay ca hai word (sample_ntt), host_if va sample_cbd2 lay 1 word.
 // Thoi gian chi phu thuoc do dai va nhip valid/ready, khong phu thuoc du lieu (D23, K5).
 module mk_keccak
     import mk_pkg::*;
@@ -26,7 +28,10 @@ module mk_keccak
     // vat
     output beat_t       sq_data,
     output logic        sq_valid,
-    input  logic        sq_ready
+    input  logic        sq_ready,
+    output beat_t       sq_hi,
+    output logic        sq_two_ok,
+    input  logic        sq_two
 );
     typedef enum logic [2:0] {
         PH_IDLE = 3'd0, PH_ABSORB = 3'd1, PH_PAD = 3'd2, PH_PERM = 3'd3, PH_SQUEEZE = 3'd4
@@ -96,11 +101,15 @@ module mk_keccak
     assign sq_fire  = sq_valid && sq_ready;
     assign cur_w    = a_q[32*pos_q +: 32];
     assign sq_data  = sq_valid ? sqb_q[31:0] : '0;
+    assign sq_two_ok = (phase_q == PH_SQUEEZE) && (sqn_q >= 6'd2);
+    assign sq_hi    = sq_two_ok ? sqb_q[63:32] : '0;
+    logic  sq_fire2;
+    assign sq_fire2 = sq_fire && sq_two;
     assign a_rnd    = kround(a_q, rnd_q);
 
     logic bg_fin, sq_empty_n;
     assign bg_fin     = bg_q && (rnd_q == 5'd23);                       // hoan vi nen xong chu ky nay
-    assign sq_empty_n = (sqn_q - 6'(sq_fire)) == '0;                    // dem rong sau chu ky nay
+    assign sq_empty_n = (sqn_q - 6'(sq_fire) - 6'(sq_fire2)) == '0;   // dem rong sau chu ky nay
 
     always_comb begin
         ab_x = ab_data;
@@ -160,7 +169,9 @@ module mk_keccak
                         if (bg_fin) begin rnd_q <= '0; bg_q <= 1'b0; end
                         else rnd_q <= rnd_q + 1'b1;
                     end
-                    if (sq_fire) begin
+                    if (sq_fire2) begin
+                        sqb_q <= sqb_q >> 64; sqn_q <= sqn_q - 6'd2;
+                    end else if (sq_fire) begin
                         sqb_q <= sqb_q >> 32; sqn_q <= sqn_q - 1'b1;
                     end
                     if (sq_empty_n && (!bg_q || bg_fin)) begin
@@ -189,6 +200,8 @@ module mk_keccak
                 if (ab_nb < 3'd4 && (ab_data >> (8 * ab_nb)) != '0)
                     $fatal(1, "ASSERT K1: byte khong hop le khac 0 (%h, nb=%0d)", ab_data, ab_nb);
             end
+            if (sq_fire2 && !sq_two_ok)
+                $fatal(1, "ASSERT K6: sq_two khi dem con < 2 word");
             if (ab_ready_d && !ab_ready && !ab_fire_d && !ctl_d)
                 $fatal(1, "ASSERT K3: ab_ready ha khi chua truyen");
             if (sq_valid_d && !sq_valid && !sq_fire_d && !ctl_d)

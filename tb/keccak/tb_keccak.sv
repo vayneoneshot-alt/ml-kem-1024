@@ -7,6 +7,7 @@
 // - init giua phien (ABSORB, SQUEEZE, PERM), clr giua PERM -> A = 0 (K4), IDLE.
 // - Dem block vat (D41): bai chan, vat nhieu block phai lien mach khi rate > 24 (hoan vi nen an
 //   sau thoi gian doc dem): so chu ky vat = so word + (so block - 1) * max(0, 24 - rate).
+// - Vat 64 bit (D42): bai le dat sq_two ngau nhien khi sq_two_ok, kiem ca sq_hi.
 // - Bai do dai 0 byte bi bo: giao dien chi nhan ab_nb 1..4 (core khong bam chuoi rong).
 // Loi co y (tb/keccak/neg.txt): +neg_tb, +neg_k1
 module tb_keccak;
@@ -19,6 +20,9 @@ module tb_keccak;
     logic       ab_last = 1'b0, ab_valid = 1'b0, ab_ready;
     beat_t      sq_data;
     logic       sq_valid, sq_ready = 1'b0;
+    beat_t      sq_hi;
+    logic       sq_two_ok, sq_two = 1'b0;
+    int         n_two = 0;
 
     mk_keccak dut (.*);
 
@@ -85,7 +89,9 @@ module tb_keccak;
         k = 0; first = 1'b1;
         while (k < nwo) begin
             sq_ready = gaps ? 1'($urandom % 3 != 0) : 1'b1;
+            sq_two   = gaps && (k + 1 < nwo) && 1'($urandom % 2);
             #1;
+            if (sq_two && !sq_two_ok) sq_two = 1'b0;   // chi lay 2 word khi dem con >= 2
             if (sq_valid && first) begin t_first = t; first = 1'b0; end
             if (sq_valid && sq_ready) begin
                 beat_t m, e;
@@ -98,11 +104,19 @@ module tb_keccak;
                     fail($sformatf("%s word %0d: %h, ky vong %h", nm, k, sq_data, e));
                 t_last = t;
                 k++;
+                if (sq_two) begin
+                    vb = (k == nwo - 1) ? nout - 4 * k : 4;
+                    m = (vb == 4) ? 32'hFFFF_FFFF : (32'h1 << (8 * vb)) - 1;
+                    checks++; n_two++;
+                    if ((sq_hi & m) !== (outw[k] & m))
+                        fail($sformatf("%s word %0d (sq_hi): %h, ky vong %h", nm, k, sq_hi, outw[k]));
+                    k++;
+                end
             end
             @(negedge clk); t++;
             if (t > 200000) begin fail($sformatf("%s: treo", nm)); break; end
         end
-        sq_ready = 1'b0;
+        sq_ready = 1'b0; sq_two = 1'b0;
         if (!gaps) begin
             checks++;
             n_timed++;
@@ -191,8 +205,8 @@ module tb_keccak;
         run_case(1, 3, 32, 1'b1, "sau-clr");
 
         if (errors == 0)
-            $display("TB PASS (%0d kiem, %0d bai, %0d kiem thoi gian, %0d bai vat nhieu block, bo %0d bai 0 byte)",
-                     checks, n_case, n_timed, n_multi, n_skip);
+            $display("TB PASS (%0d kiem, %0d bai, %0d kiem thoi gian, %0d bai vat nhieu block, %0d lan vat 64 bit, bo %0d bai 0 byte)",
+                     checks, n_case, n_timed, n_multi, n_two, n_skip);
         else $fatal(1, "%0d loi / %0d kiem", errors, checks);
         $finish;
     end

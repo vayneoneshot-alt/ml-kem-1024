@@ -323,6 +323,13 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Lý do:** trước đây Keccak chỉ hoán vị khi đã vắt hết 42 word, nên mỗi block của XOF tốn thời gian vắt cộng 24 chu kỳ nối tiếp. Đệm giấu hoán vị sau thời gian đọc. Mô hình chọn phương án này trước Keccak 2 vòng vì lợi hơn khi làm riêng (738 so với 577 chu kỳ trên RTL gốc) và tốn ít logic hơn. Mô hình và RTL: `BMS` KeyGen 3 303,2 → 2 607,0.
 - **Hệ quả:** thêm 1 351 flip-flop (đệm + đếm + cờ). Đệm chứa dữ liệu trung gian (kể cả đầu ra G, J, PRF) nên được xóa bởi `rst_n`, `clr`, `init` như `A` (K4); testbench core kiểm đệm bằng 0 sau mỗi phép (S7). Đầu ra đọc thẳng từ bit thấp của thanh ghi dịch nên bỏ được mux đọc word của trạng thái ở chiều vắt. Thời gian chỉ phụ thuộc độ dài và nhịp (D23).
 
+### D42. BMS 1 word/chu kỳ: vắt 64 bit, sampler 8 byte vào, `poly_alu` 8 làn — `ĐÃ CHỌN` (2026-12-16, OPT3.4)
+- **Chọn:** (1) Keccak có thêm cổng vắt 64 bit (`sq_hi`, `sq_two_ok`, `sq_two`), chỉ `sample_ntt` dùng; (2) `sample_ntt` nhận 8 byte một lần, FIFO byte 16; (3) `poly_alu` có thêm 4 làn `bf_unit` chỉ dùng cho BMS, làm cả hai cặp base-case của một word cùng lúc, nên BMS nhận 1 word/chu kỳ; BMM giữ 2 chu kỳ/word. (4) BMS đọc `g[w]` và `dst[w]` cùng chu kỳ qua hai cổng, nên `dst`, `g` phải khác parity (A4, MC4); KeyGen chuyển ê/t̂ sang slot 1, 2, 4, 7 (`TK`), các slot này KeyGen chưa dùng.
+- **Lý do:** sau D41, mỗi đa thức của Â bị chặn ở 128 chu kỳ của BaseMul (2 chu kỳ/word) và 4 byte/chu kỳ của luồng vắt. Mô hình `xof_cycle.py` cho thấy phải nâng cả ba thì mới lợi: chỉ nâng ALU thì Keccak chặn, chỉ nâng Keccak thì ALU chặn.
+- **Phương án bị loại:** giữ bản đồ slot cũ và đọc `dst[w]` trễ một chu kỳ, cùng lúc với `g[w+1]`. Cách này sai, vì `bank = parity(slot) XOR parity(w)` nên `w` và `w + 1` cùng parity khoảng một nửa số lần; `alu_cycle.py` bắt xung đột bank ngay. Phương án lịch đọc thay đổi theo từng word thì được nhưng phức tạp, không làm.
+- **Kết quả:** mô hình và RTL cùng cho `BMS` KeyGen 2 607,0 → 2 103,3 chu kỳ (`done` của BMS ở `c0 + 8`, sớm hơn BMM 1 chu kỳ). KeyGen trung bình 8 944 → 8 443.
+- **Hệ quả:** thêm 4 `bf_unit` (mỗi làn có một bộ nhân), các thanh ghi `P0..P2, c0, c1` của cặp 1, FIFO byte 16. Bản đồ slot KeyGen đổi (spec Ctrl/Mem A.3); Encaps/Decaps không đổi. Thời gian BMS vẫn chỉ phụ thuộc ρ (công khai, D23).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -424,3 +431,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Thêm D39 (FIFO byte `sample_ntt` 12 byte, OPT3.1) |
 | 2026-12-16 | Thêm D40 (`sample_ntt` tách 2 nhóm/chu kỳ, OPT3.2) |
 | 2026-12-16 | Thêm D41 (đệm block vắt trong `keccak`, OPT3.3) |
+| 2026-12-16 | Thêm D42 (BMS 1 word/chu kỳ, vắt 64 bit, KeyGen đổi slot ê/t̂, OPT3.4) |

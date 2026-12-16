@@ -1,5 +1,6 @@
 // sample_ntt (spec Sampler muc 3): SampleNTT (FIPS 203 Alg. 7), khong gioi han so vong (D28).
-// Luong XOF 32 bit -> FIFO byte BB (BB_N = 12 byte) -> tach NG = 2 nhom 3 byte/chu ky (D40)
+// Luong XOF 32/64 bit (D42: lay 2 word khi in_two_ok) -> FIFO byte BB (BB_N = 16 byte)
+// -> tach NG = 2 nhom 3 byte/chu ky (D40)
 // -> 4 ung vien < q -> FIFO he so CF (CF_N = 12) -> gom 4 he so thanh word 48 bit cho poly_alu.
 // Byte / he so cu nhat o bit thap. Ung vien nhan theo dung thu tu, dung o he so thu 256.
 // done = 1 cung chu ky truyen word 63; khi do xoa BB, CF, bo dem (bo byte thua), ve ranh.
@@ -16,18 +17,21 @@ module mk_sample_ntt
     input  beat_t  in_data,
     input  logic   in_valid,
     output logic   in_ready,
+    input  beat_t  in_hi,        // word thu hai (hop le khi in_two_ok)
+    input  logic   in_two_ok,
+    output logic   in_two,       // lay ca 2 word trong lan truyen nay
     // luong he so toi poly_alu
     output word_t  so_data,
     output logic   so_valid,
     input  logic   so_ready
 );
-    localparam int BB_N = 12;    // dung luong FIFO byte; nhan 4 byte khi bcnt <= BB_N - 4 (D39)
+    localparam int BB_N = 16;    // dung luong FIFO byte; nhan khi bcnt <= BB_N - 8 (D39, D42)
     localparam int NG   = 2;     // so nhom 3 byte tach moi chu ky (D40)
     localparam int CF_N = 12;    // dung luong FIFO he so (D40)
 
     logic        act_q;
     logic [8*BB_N-1:0]  bb_q;    // FIFO byte
-    logic [3:0]  bcnt_q;         // 0..BB_N
+    logic [4:0]  bcnt_q;         // 0..BB_N
     logic [12*CF_N-1:0] cf_q;    // FIFO he so
     logic [3:0]  cfcnt_q;        // 0..CF_N
     logic [8:0]  jcnt_q;         // he so da nhan, 0..256
@@ -49,7 +53,7 @@ module mk_sample_ntt
         end
         ng = '0;
         for (int k = 1; k <= NG; k++)
-            if (act_q && !full_j && ({1'b0, bcnt_q} >= 5'(3 * k))
+            if (act_q && !full_j && (bcnt_q >= 5'(3 * k))
                 && ({1'b0, cfcnt_q} + 5'(2 * k) <= 5'(CF_N)))
                 ng = 2'(k);
         nacc = '0;
@@ -64,8 +68,9 @@ module mk_sample_ntt
 
     // ------------------------------------------------------------ bat tay
     logic in_fire, so_fire;
-    assign in_ready = act_q && !full_j && (bcnt_q <= 4'(BB_N - 4));
+    assign in_ready = act_q && !full_j && (bcnt_q <= 5'(BB_N - 8));
     assign in_fire  = in_valid && in_ready;
+    assign in_two   = in_ready && in_two_ok;
     assign so_valid = act_q && (cfcnt_q >= 4'd4);
     assign so_data  = cf_q[47:0];
     assign so_fire  = so_valid && so_ready;
@@ -73,16 +78,16 @@ module mk_sample_ntt
 
     // ------------------------------------------------------------ trang thai ke tiep
     logic [8*BB_N-1:0]  bb_n;
-    logic [3:0]  bcnt_n;
+    logic [4:0]  bcnt_n;
     logic [12*CF_N-1:0] cf_n;
     logic [3:0]  cfcnt_n;
     always_comb begin
         // BB: lay 3*ng byte cu nhat, roi them 4 byte moi sau phan con lai
         bb_n   = bb_q >> (24 * ng);
-        bcnt_n = bcnt_q - 4'(3 * ng);
+        bcnt_n = bcnt_q - 5'(3 * ng);
         if (in_fire) begin
-            bb_n   = bb_n | ((8*BB_N)'(in_data) << (8 * bcnt_n));
-            bcnt_n = bcnt_n + 4'd4;
+            bb_n   = bb_n | ((8*BB_N)'({in_two ? in_hi : 32'd0, in_data}) << (8 * bcnt_n));
+            bcnt_n = bcnt_n + (in_two ? 5'd8 : 5'd4);
         end
         // CF: lay 4 he so cu nhat neu truyen, roi day cac he so nhan theo thu tu
         cf_n    = so_fire ? (cf_q >> 48) : cf_q;
@@ -123,7 +128,7 @@ module mk_sample_ntt
             in_ready_d <= 1'b0; in_fire_d <= 1'b0;
         end else begin
             if (start && act_q) $fatal(1, "ASSERT sample_ntt: start khi dang chay");
-            if (act_q && (bcnt_q > 4'(BB_N) || cfcnt_q > 4'(CF_N) || jcnt_q > 9'd256))
+            if (act_q && (bcnt_q > 5'(BB_N) || cfcnt_q > 4'(CF_N) || jcnt_q > 9'd256))
                 $fatal(1, "ASSERT SM2: tran bcnt=%0d cfcnt=%0d jcnt=%0d", bcnt_q, cfcnt_q, jcnt_q);
             if (so_valid && (cf_q[11:0] >= 12'(Q) || cf_q[23:12] >= 12'(Q)
                              || cf_q[35:24] >= 12'(Q) || cf_q[47:36] >= 12'(Q)))

@@ -3,6 +3,7 @@
 //   Wycheproof "nhieu lan tu choi").
 // - 400 luong ngau nhien, dap an tinh doc lap trong TB (Alg. 7): byte deu, byte lech len cao
 //   (ti le tu choi lon), luong toan 0xFF xen ke.
+// - Vao 64 bit (D42): in_two_ok = 1 khi con >= 2 word (bai le: tat ngau nhien de thu nhanh 1 word).
 // - Nhip: bai chan in_valid = so_ready = 1; bai le bat tat ngau nhien; mot so bai so_ready
 //   tat lau (CF, BB day). Kiem: 64 word dung thu tu, done cung chu ky truyen word 63,
 //   khong doc qua so word da cap, ve ranh va xoa BB/CF sau done.
@@ -18,6 +19,8 @@ module tb_sample_ntt;
     logic  done;
     beat_t in_data = '0;
     logic  in_valid = 1'b0, in_ready;
+    beat_t in_hi = '0;
+    logic  in_two_ok = 1'b0, in_two;
     word_t so_data;
     logic  so_valid, so_ready = 1'b0;
 
@@ -70,10 +73,13 @@ module tb_sample_ntt;
         while (t_done < 0) begin
             in_valid = (k < n_in) && (mode == 1 ? 1'($urandom % 4 != 0) : 1'b1);
             in_data  = (k < n_in) ? inw[k] : 32'hDEAD_BEEF;
+            in_two_ok = in_valid && (k + 1 < n_in) && (mode == 1 ? 1'($urandom % 3 != 0) : 1'b1);
+            in_hi    = in_two_ok ? inw[k + 1] : 32'hDEAD_BEEF;
             stall    = (mode == 2) && (t % 64 < 40);
             so_ready = mode == 1 ? 1'($urandom % 3 != 0) : !stall;
             #1;
-            if (in_valid && in_ready) k++;
+            if (in_two && !in_two_ok) fail($sformatf("%s: in_two khi in_two_ok = 0", nm));
+            if (in_valid && in_ready) k += in_two ? 2 : 1;
             if (so_valid && so_ready) begin
                 word_t e;
                 e = outw[wo] ^ ((neg_tb && n_case == 7 && wo == 9) ? 48'h1 : 48'h0);
@@ -90,7 +96,7 @@ module tb_sample_ntt;
             @(negedge clk); t++;
             if (t > 20000) begin fail($sformatf("%s: treo (nhan %0d / %0d word vao, ra %0d)", nm, k, n_in, wo)); break; end
         end
-        in_valid = 1'b0; so_ready = 1'b0;
+        in_valid = 1'b0; in_two_ok = 1'b0; so_ready = 1'b0;
         checks += 3;
         if (k < n_used) fail($sformatf("%s: chi doc %0d word, can %0d", nm, k, n_used));
         if (k - n_used > extra_max) extra_max = k - n_used;
@@ -172,9 +178,9 @@ module tb_sample_ntt;
         // ---- clr giua lenh (SM5)
         for (int stop = 1; stop < 200; stop += 23) begin
             start = 1'b1; @(negedge clk); start = 1'b0;
-            in_valid = 1'b1; so_ready = 1'b1;
-            for (int k = 0; k < stop; k++) begin in_data = $urandom; @(negedge clk); end
-            in_valid = 1'b0; so_ready = 1'b0;
+            in_valid = 1'b1; in_two_ok = 1'b1; so_ready = 1'b1;
+            for (int k = 0; k < stop; k++) begin in_data = $urandom; in_hi = $urandom; @(negedge clk); end
+            in_valid = 1'b0; in_two_ok = 1'b0; so_ready = 1'b0;
             clr = 1'b1; @(negedge clk); clr = 1'b0;
             checks++;
             if (dut.act_q || dut.bb_q != '0 || dut.bcnt_q != '0 || dut.cf_q != '0 || dut.cfcnt_q != '0

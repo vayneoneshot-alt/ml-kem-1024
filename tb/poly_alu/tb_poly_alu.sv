@@ -6,7 +6,7 @@
 // Bo 2 - kyber-py (vectors/block/ntt_alu/cases.vec): ket qua khop kyber-py; slot doi qua
 //   nhieu to hop parity; BMS voi si_valid ngau nhien 50%; so chu ky NTT/INTT/BMM/ADD/SUB
 //   bang hang so spec (L_MM = 2: 245, 312, 135, 65/129).
-// Loi co y (tb/poly_alu/neg.txt): +neg_data, +neg_time, +neg_a4, +neg_busy
+// Loi co y (tb/poly_alu/neg.txt): +neg_data, +neg_time, +neg_a4, +neg_bmspar, +neg_busy
 module tb_poly_alu;
     import mk_pkg::*;
 
@@ -272,6 +272,7 @@ module tb_poly_alu;
                 end
                 2: begin  // BMS: F tu luong, g trong slot
                     b = idx % 16; d = (idx + 5) % 16; a = 0;
+                    if ((^d[3:0]) == (^b[3:0])) d = d ^ 1;            // dst, g khac parity (A4, D42)
                     for (int w = 0; w < 64; w++) fwords[w] = inw[w];
                     for (int w = 0; w < 64; w++) buf_w[w] = inw[64 + w];
                     load_slot(b);
@@ -329,6 +330,11 @@ module tb_poly_alu;
             aop = AOP_BMM; s_dst = 4'd11; s_a = 4'd0; s_b = 4'd3; start = 1'b1;   // f, g cung parity
             @(negedge clk);
         end
+        if ($test$plusargs("neg_bmspar")) begin
+            tbm = 1'b0;
+            aop = AOP_BMS; s_dst = 4'd9; s_a = 4'd0; s_b = 4'd0; start = 1'b1;    // dst, g cung parity
+            @(negedge clk);
+        end
         if ($test$plusargs("neg_busy")) begin
             tbm = 1'b0;
             aop = AOP_NTT; s_dst = 4'd0; start = 1'b1;
@@ -345,7 +351,7 @@ module tb_poly_alu;
             for (int w = 0; w < 64; w++) buf_w[w] = '0;
             load_slot(5);
             tbm = 1'b0;
-            aop = (k % 2 == 1) ? AOP_INTT : AOP_BMS; s_dst = 4'd5; s_a = 4'd0; s_b = 4'd9; acc = 1'b1;
+            aop = (k % 2 == 1) ? AOP_INTT : AOP_BMS; s_dst = 4'd5; s_a = 4'd0; s_b = 4'd8; acc = 1'b1;
             start = 1'b1; si_valid = 1'b1;
             @(negedge clk);
             start = 1'b0;

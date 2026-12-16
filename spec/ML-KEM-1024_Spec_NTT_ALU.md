@@ -2,9 +2,9 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.6 (bản nháp) |
-| Ngày | 2026-12-05 |
-| Module RTL | `poly_alu` (gồm 4 `bf_unit`, ROM zeta, bộ lập lịch) |
+| Phiên bản | v0.7 (bản nháp) |
+| Ngày | 2026-12-16 |
+| Module RTL | `poly_alu` (gồm 8 `bf_unit`: 4 làn dùng chung, 4 làn chỉ cho BMS; ROM zeta, bộ lập lịch) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 (mục 4.3, 4.4, 5) |
 | Quyết định | D8 (4 butterfly), D9 (Barrett), D38 (`L_MM = 2`), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
 | Chuẩn | FIPS 203 Alg. 9 (NTT), 10 (NTT⁻¹), 11 (MultiplyNTTs), 12 (BaseCaseMultiply) |
@@ -45,7 +45,7 @@ Mục O6, O12 của decisions được đề xuất trong spec này và **đã d
 
 Mỗi cổng logic mang `{en, slot[3:0], w[5:0], data[47:0]}`. Hai cổng dùng cùng chu kỳ **PHẢI** trỏ tới hai bank khác nhau (`bank = parity(slot) XOR parity(w)`).
 
-**RTL (P2.4):** `rtl/poly_alu/mk_poly_alu.sv`. Thời gian: `start` ở chu kỳ S chốt `aop`, slot, `acc`; chu kỳ tương đối t = 0 là S+1 (lần phát đọc sớm nhất). `done = 1` đúng một chu kỳ, ở t = số chu kỳ trong bảng mục 4 (chu kỳ sau lần ghi cuối). `start` khi đang bận và `aop` > 5 là lỗi (assertion). `si_ready = 1` chỉ ở chu kỳ bắt đầu một word của BMS và chỉ khi `si_valid = 1` (A7), nên `si_ready` phụ thuộc tổ hợp vào `si_valid`.
+**RTL (P2.4):** `rtl/poly_alu/mk_poly_alu.sv`. Thời gian: `start` ở chu kỳ S chốt `aop`, slot, `acc`; chu kỳ tương đối t = 0 là S+1 (lần phát đọc sớm nhất). `done = 1` đúng một chu kỳ, ở t = số chu kỳ trong bảng mục 4 (chu kỳ sau lần ghi cuối). `start` khi đang bận và `aop` > 5 là lỗi (assertion). `si_ready = 1` chỉ ở chu kỳ bắt đầu một word của BMS và chỉ khi `si_valid = 1` (A7; từ D42 mỗi chu kỳ có `si_valid` là một word), nên `si_ready` phụ thuộc tổ hợp vào `si_valid`.
 
 ---
 
@@ -90,7 +90,7 @@ Bốn bộ `mmul` (một cho mỗi làn). Độ trễ `L_MM` chu kỳ (0, 1 ho�
 
 Số chu kỳ thêm mỗi op khi `L_MM` từ 0 lên 2 (NTT +14, NTT⁻¹ +16, mỗi BMM/BMS +4): KeyGen (8 NTT, 16 BMS) +176; Encaps (4 NTT, 5 NTT⁻¹, 16 BMS, 4 BMM) +216; Decaps (thêm 4 NTT, 4 BMM, 1 NTT⁻¹) +304. Từ 0 lên 1 bằng một nửa.
 
-### 3.3. Butterfly (`bf_unit`, 4 làn)
+### 3.3. Butterfly (`bf_unit`, 4 làn; BMS dùng thêm 4 làn, D42)
 | Chế độ | Đầu vào | Đầu ra |
 | :--- | :--- | :--- |
 | CT (NTT) | `a`, `b`, `ζ` | `t = mmul(ζ, b)`; `a' = madd(a, t)`; `b' = msub(a, t)` |
@@ -192,7 +192,15 @@ h  = acc ? madd(dst_old, c) : c
 - Chốt `c0`, `c1` thêm một lần, nên có ở `e + 2·L_MM + 2`. Cặp 0 được giữ một chu kỳ; ở `c0 + 4 + 2·L_MM` ghi cả word, cộng `dst` cũ nếu `acc = 1` (word `dst` cũ đi qua hàng đợi `2·L_MM + 2` thanh ghi).
 - Với `L_MM = 2`: `L_BMW = 8`, BMM 135 chu kỳ, khớp mô hình.
 
-**Lịch đọc bộ nhớ của word `w`** (2 chu kỳ):
+**BMS 1 word/chu kỳ (D42, OPT3.4).** BMS thêm 4 làn `bf_unit` (làn 4–7) để làm cả hai cặp cùng lúc:
+- Word `w` bắt đầu ở `c0` (chu kỳ có `si_valid`): `r0` đọc `g[w]`, `r1` đọc `dst[w]` cũ (khi `acc = 1`). Vì đọc cùng chu kỳ nên `dst` và `g` **PHẢI** khác parity (A4).
+- Ở `c0 + 1`: cặp 0 vào làn 0–2, cặp 1 vào làn 4–6 (tầng A). Tầng B: làn 3 với `γ = γ_{2w}`, làn 7 với `γ_{2w+1} = −γ_{2w}`. Cặp 1 có bộ thanh ghi `P0, P1, P2, c0`, hàng `c1` riêng.
+- Ghi `dst[w]` ở `c0 + 3 + 2·L_MM` (= `c0 + 7` khi `L_MM = 2`), sớm hơn BMM 1 chu kỳ vì cả hai cặp vào tầng A cùng lúc. Word `dst` cũ dùng chung hàng đợi `2·L_MM + 2` thanh ghi (lấy từ `r1` thay vì `r0`).
+- Không có xung đột bank giữa các word liền nhau: mọi lần đọc của word `w` là `{slot, w}` của `g` và `dst`, hai slot khác parity nên khác bank; lần ghi ở cổng `w0`, không chung cổng với đọc.
+- Đã thử phương án giữ bản đồ slot cũ và đọc `dst[w]` trễ một chu kỳ (cùng lúc `g[w+1]`): không được, vì `bank = parity(slot) XOR parity(w)` nên `w` và `w + 1` cùng parity khoảng một nửa số lần (ví dụ 1 và 2), `alu_cycle.py` bắt xung đột ngay. Vì vậy KeyGen đổi slot `ê/t̂` sang parity 1 (spec Ctrl/Mem A.3).
+- BMM giữ 2 chu kỳ/word (cần 3 lần đọc `f`, `g`, `dst` mỗi word, chỉ có 2 cổng).
+
+**Lịch đọc bộ nhớ của word `w` trong BMM** (2 chu kỳ):
 
 | Chu kỳ | `r0` | `r1` |
 | :--- | :--- | :--- |
@@ -201,9 +209,9 @@ h  = acc ? madd(dst_old, c) : c
 
 - Ghi `dst[w]` qua `w0` khi cả hai cặp xong.
 - **BMM:** `f` và `g` đọc cùng chu kỳ nên **PHẢI** khác parity slot (khác bank). `dst ≠ f`, `dst ≠ g`.
-- **BMS:** `F[w]` lấy từ `si_data`. `dst ≠ g`. Quy tắc nhận luồng (**không có stall giữa chừng**):
-  - Word `w` chỉ được **bắt đầu** (phát đọc `g[w]` ở chu kỳ `2w` của nó) khi `si_valid = 1`. Ở chính chu kỳ đó `si_ready = 1`, word `F[w]` được nhận và chốt vào thanh ghi `F_q` cùng lúc với lệnh đọc `g[w]`.
-  - Đã bắt đầu thì word `w` chạy hết 2 chu kỳ và phần pipeline phía sau **không bao giờ dừng**; dữ liệu đọc RAM (trễ 1 chu kỳ) luôn được dùng đúng chu kỳ nó về.
+- **BMS:** `F[w]` lấy từ `si_data`. `dst`, `g` khác parity (D42). Quy tắc nhận luồng (**không có stall giữa chừng**):
+  - Word `w` chỉ được **bắt đầu** (phát đọc `g[w]` ở chu kỳ bắt đầu của nó) khi `si_valid = 1`. Ở chính chu kỳ đó `si_ready = 1`, word `F[w]` được nhận và chốt vào thanh ghi `F_q` cùng lúc với lệnh đọc `g[w]`.
+  - Đã bắt đầu thì word `w` chạy hết và phần pipeline phía sau **không bao giờ dừng**; dữ liệu đọc RAM (trễ 1 chu kỳ) luôn được dùng đúng chu kỳ nó về.
   - Nếu `si_valid = 0` khi tới lượt word kế tiếp, bộ lập lịch chèn chu kỳ trống (không phát đọc, không nhận luồng) và chờ. Các word đang trong pipeline vẫn chạy tiếp.
   - `si_ready = 0` ở mọi chu kỳ khác.
 
@@ -213,7 +221,7 @@ h  = acc ? madd(dst_old, c) : c
 | Lệnh | Số chu kỳ |
 | :--- | :--- |
 | BMM | 127 + `L_BMW`, `L_BMW = 4 + 2·L_MM` (ghi `dst[w]` ở chu kỳ `2w + L_BMW`); RTL P2.4 khớp, `L_MM = 2`: 135 |
-| BMS | ≥ 128, phụ thuộc tốc độ `sample_ntt`/Keccak (chỉ phụ thuộc ρ) |
+| BMS | ≥ 64 + 3 + 2·`L_MM` (71 khi `L_MM = 2`, luồng luôn có word), thực tế phụ thuộc tốc độ `sample_ntt`/Keccak (chỉ phụ thuộc ρ). Trước D42: ≥ 128 + 7 |
 
 ### 4.5. ADD, SUB
 - Mỗi word: đọc `a[w]` (`r0`) và `b[w]` (`r1`), 4 làn `madd`/`msub`, ghi `dst[w]` (`w0`).
@@ -228,7 +236,7 @@ h  = acc ? madd(dst_old, c) : c
 | Lệnh | Ràng buộc | Kiểm ở |
 | :--- | :--- | :--- |
 | BMM | `parity(f) ≠ parity(g)`; `dst ∉ {f, g}` | Assembler + assertion |
-| BMS | `dst ≠ g` | Assembler + assertion |
+| BMS | `parity(dst) ≠ parity(g)` (suy ra `dst ≠ g`) (D42) | Assembler + assertion |
 | ADD/SUB | Không bắt buộc; khác parity thì nhanh gấp đôi | — |
 | Mọi lệnh | Hai cổng cùng chu kỳ không trùng bank | Assertion ở `poly_mem` |
 
@@ -266,3 +274,4 @@ Bản đồ slot cụ thể: spec Ctrl/Mem/HostIF mục A.3.
 | v0.4 | 2026-12-04 | P2.3: RTL `mmul`, `bf_unit` (3.2, 3.3); giải thích `L_MM`; số liệu tổng hợp với `L_MM` = 0, 1, 2; chốt `L_MM = 2` (D38) |
 | v0.5 | 2026-12-04 | P2.4: RTL `poly_alu` (mục 2: thời gian `start`/`done`; mục 4.4: ánh xạ BaseMul lên 4 làn). Kiểm: khớp từng chu kỳ vết của `alu_cycle.py` (72 bài) và kyber-py (104 bài). Lịch không đổi |
 | v0.6 | 2026-12-05 | Mục 3.2: ghi rõ bảng số generic chỉ dùng để chọn `L_MM` |
+| v0.7 | 2026-12-16 | OPT3.4, D42: BMS 1 word/chu kỳ với 8 làn `bf_unit` (4.4); đọc `g`, `dst` cùng chu kỳ nên ràng buộc slot mới `parity(dst) ≠ parity(g)` (mục 5, A4); BMS ghi ở `c0 + 3 + 2·L_MM`. `alu_cycle.py` và vết `trace.vec` cập nhật; testbench khớp từng chu kỳ. BMM, NTT, ADD/SUB không đổi |

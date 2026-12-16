@@ -118,6 +118,9 @@ class CycleAlu:
       - BaseMul: word bat dau o c0 (doc g, f), c0+1 doc dst (acc); cap p vao tang A o
         c0+1+p, tang A (P0,P1,P2) L_MM, thanh ghi, tang B (P3) L_MM, thanh ghi, cong/acc;
         ghi dst[w] o c0 + L_BMW, L_BMW = 4 + 2*L_MM.
+      - BMS (D42, 8 lan): moi chu ky mot word (khi si_valid); hai cap cung vao tang A o c0+1;
+        doc g qua r0 va dst cu (acc) qua r1 cung o c0 (dst, g PHAI khac parity, A4);
+        ghi o c0 + L_BMW - 1.
       - ADD/SUB: ghi o (chu ky doc toan hang sau cung) + 1.
     """
 
@@ -204,8 +207,26 @@ class CycleAlu:
         n = Engine(mem, trace=self.trace, name=f"BMM {dst}").run(self._bm_jobs(dst, g, acc, f, None, starts))
         self.log.append(("BMM", n))
 
+    def _bms_jobs(self, dst, g, acc, f_words, starts, check=True):
+        if check and bank(dst, 0) == bank(g, 0):
+            raise CycleError("BMS: dst, g cung parity [A4]")
+        lag = 0
+        jobs = []
+        for w, c0 in enumerate(starts):
+            reads = [(c0, "r0", g, w)]
+            if acc:
+                reads.append((c0 + lag, "r1", dst, w))
+
+            def fn(v, w=w):
+                h = basemul_word(f_words[w], v[0], w)
+                if acc:
+                    h = [madd(x, y) for x, y in zip(v[-1], h)]
+                return [h]
+            jobs.append(Job(reads, [(c0 + self.L_BMW - 1, "w0", dst, w)], fn))
+        return jobs
+
     def alu_bms(self, mem, dst, f_words, g, acc):
-        # Word w bat dau o chu ky dau tien >= (bat dau word truoc + 2) co si_valid = 1 (A7).
+        # Word w bat dau o chu ky dau tien >= (bat dau word truoc + 1) co si_valid = 1 (A7, D42).
         starts, t = [], 0
         for w in range(NWORD):
             guard = 0
@@ -214,8 +235,8 @@ class CycleAlu:
                 guard += 1
                 assert guard < 10000
             starts.append(t)
-            t += 2
-        n = Engine(mem, trace=self.trace, name=f"BMS {dst}").run(self._bm_jobs(dst, g, acc, None, f_words, starts))
+            t += 1
+        n = Engine(mem, trace=self.trace, name=f"BMS {dst}").run(self._bms_jobs(dst, g, acc, f_words, starts))
         self.log.append(("BMS", n))
 
     # ---------------------------------------------------------------- ADD/SUB
@@ -271,6 +292,8 @@ def selftest(L_MM, rng, ntrial=6):
         for (dst, f, g) in [(11, 0, 1), (0, 9, 1), (8, 3, 4), (2, 15, 7)]:
             for acc in (0, 1):
                 cases.append(("BMM", dst, f, g, acc))
+        for (dst, g) in [(11, 0), (0, 1), (8, 3), (2, 15)]:           # BMS: dst, g khac parity
+            for acc in (0, 1):
                 cases.append(("BMS", dst, g, acc))
         for (d, a, b) in [(0, 0, 8), (8, 8, 11), (3, 1, 2), (5, 6, 9), (12, 12, 12)]:
             cases.append(("ADD", d, a, b))
@@ -313,13 +336,13 @@ def inject_checks():
                         lambda v: [[madd(x, y) for x, y in zip(v[0], v[1])]]) for w in range(64)]
             Engine(mem, "ADD-cungbank").run(jobs)
 
-    class EarlyBM(CycleAlu):                     # BMS bat dau word moi moi chu ky
+    class SameParity(CycleAlu):                  # BMS dst, g cung parity: doc cung bank
         def alu_bms(self, mem, dst, fw, g, acc):
-            Engine(mem, "BMS-1chuky").run(self._bm_jobs(dst, g, acc, None, fw, list(range(64))))
+            Engine(mem, "BMS-cungparity").run(self._bms_jobs(dst, g, acc, fw, list(range(64)), check=False))
 
     for cls, L, call in [(NoWait, 16, lambda a, m: a.alu_ntt(m, 0)),
                          (SameBank, 1, lambda a, m: a.alu_addsub(m, 2, 1, 7, False)),
-                         (EarlyBM, 1, lambda a, m: a.alu_bms(m, 0, [[1, 2, 3, 4]] * 64, 1, 1))]:
+                         (SameParity, 2, lambda a, m: a.alu_bms(m, 0, [[1, 2, 3, 4]] * 64, 3, 1))]:
         m = PolyMem()
         for s in range(16):
             load(m, s, rand_poly(rng))

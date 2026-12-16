@@ -244,6 +244,7 @@ Keccak 2 vòng còn lợi thêm ở CBD (12 chu kỳ mỗi lệnh, khoảng 100 
 
 - Chỉ mô phỏng chuỗi sinh Â (30–41 % số chu kỳ). Không tính diện tích, Fmax; giá trong bảng là ước đoán, phải tổng hợp mới biết.
 - ALU 1 chu kỳ/word: giả định `done` = word cuối + 9 như độ trễ hiện tại. Chưa mô hình bộ nhớ. Ở KeyGen, `T[i]` và `S[j]` cùng parity nên đọc `g[w]` và `dst[w]` cùng chu kỳ sẽ đụng bank; dự kiến giải bằng cách đọc `g` sớm một word (`g[w+1]` và `dst[w]` khác bank). Ở Encrypt, `ACC` và `Y[j]` khác parity nên không vướng.
+  - *Sửa sau khi làm (OPT3.4, D42):* cách đọc `g` sớm một word **sai**, vì bank = parity(slot) XOR parity(w), nên `w` và `w + 1` cùng parity khoảng một nửa số lần; `alu_cycle.py` bắt xung đột. Đã giải bằng cách đổi slot ê/t̂ của KeyGen sang parity 1. RTL ghi ở `c0 + 7`, `done` = word cuối + 8 (không phải + 9), nên số thật thấp hơn dự đoán ở đây 16 chu kỳ mỗi op.
 - Lệnh gộp `SEED` và đệm block vắt là thay đổi chưa có trong spec Keccak và spec Ctrl.
 - Nạp trước mô phỏng ở mức `ctrl` (scoreboard theo tài nguyên), chưa xét các lệnh khác chen giữa (CBD trong Encrypt).
 

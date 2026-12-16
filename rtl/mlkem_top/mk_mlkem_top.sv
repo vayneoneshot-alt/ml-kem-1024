@@ -68,16 +68,17 @@ module mk_mlkem_top
     );
 
     // ------------------------------------------------------------ keccak
-    beat_t      kc_ab_data, kc_sq_data;
+    beat_t      kc_ab_data, kc_sq_data, kc_sq_hi;
     logic [2:0] kc_ab_nb;
     logic       kc_ab_last, kc_ab_valid, kc_ab_ready;
-    logic       kc_sq_valid, kc_sq_ready;
+    logic       kc_sq_valid, kc_sq_ready, kc_sq_two_ok, sn_in_two;
 
     mk_keccak u_keccak (
         .clk, .rst_n, .clr, .init(kc_init), .kmode(kc_kmode),
         .ab_data(kc_ab_data), .ab_nb(kc_ab_nb), .ab_last(kc_ab_last),
         .ab_valid(kc_ab_valid), .ab_ready(kc_ab_ready),
-        .sq_data(kc_sq_data), .sq_valid(kc_sq_valid), .sq_ready(kc_sq_ready)
+        .sq_data(kc_sq_data), .sq_valid(kc_sq_valid), .sq_ready(kc_sq_ready),
+        .sq_hi(kc_sq_hi), .sq_two_ok(kc_sq_two_ok), .sq_two(sn_in_two && sq_sel == SQ_NTT)
     );
 
     // mux luong vat: data chung, valid chi toi khoi duoc chon, ready lay tu khoi duoc chon
@@ -166,6 +167,7 @@ module mk_mlkem_top
     mk_sample_ntt u_sntt (
         .clk, .rst_n, .clr, .start(sn_start), .done(sn_done),
         .in_data(kc_sq_data), .in_valid(kc_sq_valid && sq_sel == SQ_NTT), .in_ready(sn_in_ready),
+        .in_hi(kc_sq_hi), .in_two_ok(kc_sq_two_ok && sq_sel == SQ_NTT), .in_two(sn_in_two),
         .so_data(sn_so_data), .so_valid(sn_so_valid), .so_ready(sn_so_ready)
     );
 

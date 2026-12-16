@@ -67,7 +67,7 @@ def cases(rng):
             k = "edge" if i == 3 else "rand"
             cs.append((f"bmm-d{d}f{f}g{g}-acc{acc}", "BMM", d, f, g, acc, k, None))
     pats = [("full", None), ("r35", 0.35), ("r80", 0.80), ("burst", "burst"), ("r10", 0.10)]
-    for i, (d, g) in enumerate([(0, 9), (11, 1), (3, 12), (8, 8 ^ 1), (15, 4)]):
+    for i, (d, g) in enumerate([(0, 1), (11, 9), (3, 13), (8, 8 ^ 1), (15, 4)]):   # khac parity (A4, D42)
         for acc in (0, 1):
             pn, pv = pats[(i + acc) % len(pats)]
             cs.append((f"bms-d{d}g{g}-acc{acc}-{pn}", "BMS", d, 0, g, acc, "rand", pv))

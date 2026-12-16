@@ -80,6 +80,8 @@ def check_instr(pc, ins):
             err(pc, ins, "MC4: dst trung f hoac g")
     if o == "BMS" and ins.d == ins.b:
         err(pc, ins, "MC4: dst = g")
+    if o == "BMS" and parity(ins.d) == parity(ins.b):                 # MC4, D42
+        err(pc, ins, "MC4: BMS dst, g cung parity (trung bank, can doc cung chu ky)")
     if o == "MOVE":
         dn = dst_names(ins.dst)
         if not dn:

@@ -202,7 +202,7 @@ class AluBMS:
                         self.j += 1
             elif si_valid:
                 if self.j == 63:
-                    self.fe, self.done_at = False, t + 9          # cung do tre tu ph0
+                    self.fe, self.done_at = False, t + 8          # D42: ghi o c0+7, done c0+8
                 else:
                     self.j += 1
         return done

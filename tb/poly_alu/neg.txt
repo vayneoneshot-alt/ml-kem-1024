@@ -2,4 +2,5 @@
 +neg_data|SAI:
 +neg_time|SAI:
 +neg_a4|ASSERT A4
++neg_bmspar|ASSERT A4: BMS
 +neg_busy|ASSERT poly_alu: start

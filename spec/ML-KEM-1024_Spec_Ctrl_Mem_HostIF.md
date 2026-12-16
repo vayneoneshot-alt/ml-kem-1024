@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.6 (bản nháp) |
-| Ngày | 2026-12-04 |
+| Phiên bản | v0.7 (bản nháp) |
+| Ngày | 2026-12-16 |
 | Module RTL | Phần A: `poly_mem`, `c_buf`, `clear_eng` · Phần B: `host_if` (byte mover), `regfile` · Phần C: `ctrl`, ROM microcode |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 |
 | Quyết định | D1, D3, D11, D12, D16, D17, D19, D22, D23, D24, D27, D29, D30, D34 |
@@ -64,33 +64,35 @@ Assertion trong RTL (bỏ khi tổng hợp, `SYNTHESIS`): M1 cho đọc và ghi;
 | Slot | Parity | KeyGen | Encaps | Decaps |
 | :---: | :---: | :--- | :--- | :--- |
 | 0 | 0 | `S0` = ŝ[0] | `ACC` | `S0` = ŝ[0] → `ACC` (Encrypt) |
-| 1 | 1 | — | `Y0` = ŷ[0] | `U0` = û'[0] → `Y0` |
-| 2 | 1 | — | `Y1` | `U1` → `Y1` |
+| 1 | 1 | `TK0` = ê[0] → t̂[0] | `Y0` = ŷ[0] | `U0` = û'[0] → `Y0` |
+| 2 | 1 | `TK1` | `Y1` | `U1` → `Y1` |
 | 3 | 0 | `S1` | — | `S1` |
-| 4 | 1 | — | `Y2` | `U2` → `Y2` |
+| 4 | 1 | `TK2` | `Y2` | `U2` → `Y2` |
 | 5 | 0 | `S2` | — | `S2` |
 | 6 | 0 | `S3` | — | `S3` |
-| 7 | 1 | — | `Y3` | `U3` → `Y3` |
+| 7 | 1 | `TK3` | `Y3` | `U3` → `Y3` |
 | 8 | 1 | — | `E` (e1[i], e2, μ) | `V` = v' → w → `E` |
-| 9 | 0 | `T0` = ê[0] → t̂[0] | `T0` = t̂[0] | `T0` = t̂[0] |
-| 10 | 0 | `T1` | `T1` | `T1` |
+| 9 | 0 | — | `T0` = t̂[0] | `T0` = t̂[0] |
+| 10 | 0 | — | `T1` | `T1` |
 | 11 | 1 | — | — | `ACCD` (tích lũy Decrypt) |
-| 12 | 0 | `T2` | `T2` | `T2` |
+| 12 | 0 | — | `T2` | `T2` |
 | 13, 14 | 1 | dư | dư | dư |
-| 15 | 0 | `T3` | `T3` | `T3` |
+| 15 | 0 | — | `T3` | `T3` |
 
 Nhóm theo parity:
 
 | Nhóm | Slot | Parity |
 | :--- | :--- | :---: |
 | `S` (ŝ) | 0, 3, 5, 6 | 0 |
-| `T` (ê/t̂) | 9, 10, 12, 15 | 0 |
-| `U`/`Y` (û', ŷ) | 1, 2, 4, 7 | 1 |
+| `T` (t̂ của Encaps/Decaps) | 9, 10, 12, 15 | 0 |
+| `U`/`Y`/`TK` (û', ŷ; ê/t̂ của KeyGen) | 1, 2, 4, 7 | 1 |
 | `E`/`V` | 8 | 1 |
 | `ACC` | 0 | 0 |
 | `ACCD` | 11 | 1 |
 
 **Kiểm ràng buộc (spec NTT/ALU mục 5):**
+- KeyGen `BMS TK_i, S_j`: parity 1 ≠ 0 ✓ (D42: `BMS` đọc `g` và `dst` cũ cùng chu kỳ nên phải khác parity; trước OPT3.4 KeyGen dùng `T`, cùng parity với `S`).
+- Encrypt `BMS ACC, Y_j`: 0 ≠ 1 ✓.
 - Decrypt `BMM ACCD, S_j, U_j`: parity 0 ≠ 1 ✓.
 - Encrypt `BMM ACC, T_j, Y_j`: 0 ≠ 1 ✓.
 - `ADD ACC, ACC, E`: 0 ≠ 1 → 1 word/chu kỳ.
@@ -320,7 +322,7 @@ Assembler (D34) kiểm MC1–MC6 tĩnh, trên **mọi đường chạy** (cả h
 | MC1 | Theo cấu trúc tập lệnh: chỉ `BRERR` đổi `pc` theo cờ; `neq` chỉ đọc qua nguồn `KOUT` |
 | MC2 | Lệnh trước `END` phải là `CLEAR` |
 | MC3 | Không `MOVE` nguồn `HOST` sau `BRERR`; tổng nhịp vào/ra mỗi đường đúng spec tổng 3.5 (đường lỗi: 0 nhịp ra) |
-| MC4 | `BMM`: `f`, `g` khác parity, `dst ∉ {f, g}`; `BMS`: `dst ≠ g` |
+| MC4 | `BMM`: `f`, `g` khác parity, `dst ∉ {f, g}`; `BMS`: `dst`, `g` khác parity (D42) |
 | MC5 | Đếm word vắt từ mỗi phiên Keccak: G ≤ 16, H ≤ 8; `CBD` chỉ ở SHAKE256, `BMS` chỉ ở XOF |
 | MC6 | `MOVE` có codec: `n` bằng số nhịp của `cop`, chiều `cop` khớp vai trò nguồn/đích |
 | Thêm | Giao thức Keccak (`KINIT` → hấp thụ → word cuối → vắt; không bỏ dở phiên); `KIMM` `nb = 1` thì `imm[15:8] = 0`; `klast` chỉ khi có đích `KECCAK`; `chk` chỉ với `DEC12`; `REG`/`KOUT`/`HCMP` có `n = 8`; `CDST` chỉ trong chương trình con; `CALL` 1 mức; không đọc slot hoặc thanh ghi chưa ghi trên đường đó; mọi lệnh đều tới được; `decode(encode(x)) = x` |
@@ -341,17 +343,17 @@ KEYGEN: KINIT G
         MOVE HOST → REG(z), n=8
         MOVE KECCAK → REG(ρ), n=8
         MOVE KECCAK → REG(σ), n=8
-        for N in 0..7:  KINIT PRF; SEED(σ, N, 1); CBD (N<4 ? S[N] : T[N-4])
-        for s in S0..S3, T0..T3:  NTT s
+        for N in 0..7:  KINIT PRF; SEED(σ, N, 1); CBD (N<4 ? S[N] : TK[N-4])
+        for s in S0..S3, TK0..TK3:  NTT s
         for i in 0..3, j in 0..3:
                 KINIT XOF; SEED(ρ, j | i<<8, 2)          ; ρ ‖ j ‖ i → Â[i][j]
-                BMS dst=T[i], g=S[j], acc=1              ; t̂[i] = ê[i] + Σ Â[i][j]∘ŝ[j]
+                BMS dst=TK[i], g=S[j], acc=1             ; t̂[i] = ê[i] + Σ Â[i][j]∘ŝ[j]
         KINIT H
-        for i in 0..3:  MOVE CODEC(ENC12, T[i]) → HOST + KECCAK, n=96
+        for i in 0..3:  MOVE CODEC(ENC12, TK[i]) → HOST + KECCAK, n=96
         MOVE REG(ρ) → HOST + KECCAK, n=8, klast          ; hết ek
         MOVE KECCAK → REG(h), n=8
         for i in 0..3:  MOVE CODEC(ENC12, S[i]) → HOST, n=96   ; dk_PKE
-        for i in 0..3:  MOVE CODEC(ENC12, T[i]) → HOST, n=96   ; ek trong dk
+        for i in 0..3:  MOVE CODEC(ENC12, TK[i]) → HOST, n=96  ; ek trong dk
         MOVE REG(ρ) → HOST, n=8
         MOVE REG(h) → HOST, n=8
         MOVE REG(z) → HOST, n=8
@@ -472,3 +474,4 @@ Khi `dk` hợp lệ, đường Decaps sau `BRERR` không có rẽ nhánh. Các l
 | v0.4 | 2026-12-04 | P1: mô hình tách thành `model/*.py`; assembler sinh `rtl/gen/mk_ucode_rom.hex`, `mk_ucode_entry.svh` (C.2); liệt kê các kiểm tĩnh (C.4). Chương trình và mã hóa lệnh không đổi |
 | v0.5 | 2026-12-04 | P2.2: cổng RTL của `poly_mem`, `c_buf`, `clear_eng` (A.2, A.4, A.5); thời gian chi tiết của `CLEAR`; thanh ghi đọc RAM về 0 khi xóa |
 | v0.6 | 2026-12-04 | P2.8: cổng RTL và thời gian của `regfile` (B.1), `host_if` (B.3): `done` của `MOVE` (+2 chu kỳ khi có `CCMP`), `KIMM`, cách nối `valid`/`ready` để mọi đích nhận cùng chu kỳ. P2.9: RTL `ctrl` (C.1): thời gian từng trạng thái, `RCLR`, tín hiệu chọn `pm_sel`/`sq_sel` (mux ở top) |
+| v0.7 | 2026-12-16 | OPT3.4, D42: KeyGen đặt ê/t̂ vào slot 1, 2, 4, 7 (`TK`, parity 1) để `BMS TK_i, S_j` có `dst`, `g` khác parity; MC4 thêm ràng buộc parity cho `BMS`. Encaps/Decaps không đổi |

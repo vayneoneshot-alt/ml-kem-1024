@@ -9,16 +9,17 @@ from keccak import KMODE
 
 # ----------------------------------------------------------------- ban do slot
 S = [0, 3, 5, 6]          # s^ (parity 0)
-T = [9, 10, 12, 15]       # e^ -> t^ (parity 0)
-U = [1, 2, 4, 7]          # u'^ (Decaps), y^ (Encrypt) (parity 1)
+T = [9, 10, 12, 15]       # t^ cua Encaps/Decaps (parity 0)
+U = [1, 2, 4, 7]          # u'^ (Decaps), y^ (Encrypt), e^ -> t^ (KeyGen) (parity 1)
+TK = U                    # KeyGen: BMS(t^[i], s^[j]) can dst, g khac parity (D42, MC4)
 Y = U
 V = 8                     # v' -> w (Decaps), E (Encrypt) (parity 1)
 E = 8
 ACC = 0                   # tich luy Encrypt (slot s^[0] da het dung) (parity 0)
 ACCD = 11                 # tich luy Decrypt (parity 1)
 
-SLOT_NAMES = {0: "S0/ACC", 1: "U0/Y0", 2: "U1/Y1", 3: "S1", 4: "U2/Y2", 5: "S2", 6: "S3",
-              7: "U3/Y3", 8: "V/E", 9: "T0", 10: "T1", 11: "ACCD", 12: "T2", 15: "T3"}
+SLOT_NAMES = {0: "S0/ACC", 1: "U0/Y0/TK0", 2: "U1/Y1/TK1", 3: "S1", 4: "U2/Y2/TK2", 5: "S2", 6: "S3",
+              7: "U3/Y3/TK3", 8: "V/E", 9: "T0", 10: "T1", 11: "ACCD", 12: "T2", 15: "T3"}
 
 
 # ----------------------------------------------------------------- ham tao lenh
@@ -102,23 +103,23 @@ def build():
     for N in range(8):
         emit(KINIT("PRF"))
         seed("sigma", N, 1)
-        emit(CBD(S[N] if N < 4 else T[N - 4]))
-    for s in S + T:
+        emit(CBD(S[N] if N < 4 else TK[N - 4]))
+    for s in S + TK:
         emit(NTT(s))
     for i in range(4):
         for j in range(4):
             emit(KINIT("XOF"))
             seed("rho", j | (i << 8), 2)                       # rho || j || i -> A^[i][j]
-            emit(BMS(T[i], S[j], 1))
+            emit(BMS(TK[i], S[j], 1))
     emit(KINIT("H"))
     for i in range(4):
-        emit(MOVE("CODEC", ["HOST", "KECCAK"], 96, cop="ENC12", slot=T[i]))
+        emit(MOVE("CODEC", ["HOST", "KECCAK"], 96, cop="ENC12", slot=TK[i]))
     emit(MOVE("REG", ["HOST", "KECCAK"], 8, "rho", klast=True),
          MOVE("KECCAK", ["REG"], 8, "h"))
     for i in range(4):
         emit(MOVE("CODEC", ["HOST"], 96, cop="ENC12", slot=S[i]))
     for i in range(4):
-        emit(MOVE("CODEC", ["HOST"], 96, cop="ENC12", slot=T[i]))
+        emit(MOVE("CODEC", ["HOST"], 96, cop="ENC12", slot=TK[i]))
     for r in ("rho", "h", "z"):
         emit(MOVE("REG", ["HOST"], 8, r))
     emit(CLEAR, END)
