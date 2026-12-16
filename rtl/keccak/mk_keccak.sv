@@ -1,4 +1,4 @@
-// keccak (spec Keccak, D6, D7): mot loi sponge Keccak-f[1600], 1 vong / chu ky.
+// keccak (spec Keccak, D6, D7): mot loi sponge Keccak-f[1600], 2 vong / chu ky (D43): hoan vi 12 chu ky.
 // Trang thai A phang 1600 bit: lane L = x + 5y o A[64L +: 64]; word 32 bit wi o A[32wi +: 32].
 // Pha: IDLE, ABSORB, PAD, PERM, SQUEEZE (spec 4.4). Sau PERM quay ve pha perm_ret.
 // Suffix va pad10*1 do khoi nay tu them (spec 4.1):
@@ -38,9 +38,10 @@ module mk_keccak
     } phase_e;
 
     logic [1599:0] a_q;
+    localparam logic [4:0] RL = 5'd11;   // chu ky cuoi cua hoan vi (12 chu ky x 2 vong)
     logic [1:0]    kmode_q;
     logic [5:0]    pos_q;
-    logic [4:0]    rnd_q;
+    logic [4:0]    rnd_q;           // chu ky trong hoan vi, 0 .. RL (vong 2*rnd_q, 2*rnd_q + 1)
     phase_e        phase_q, ret_q;
     logic          pad_pend_q;      // suffix con cho XOR o pha PAD
     logic [5:0]    pad_w_q;         // word nhan suffix
@@ -105,10 +106,10 @@ module mk_keccak
     assign sq_hi    = sq_two_ok ? sqb_q[63:32] : '0;
     logic  sq_fire2;
     assign sq_fire2 = sq_fire && sq_two;
-    assign a_rnd    = kround(a_q, rnd_q);
+    assign a_rnd    = kround(kround(a_q, {rnd_q[3:0], 1'b0}), {rnd_q[3:0], 1'b1});   // D43
 
     logic bg_fin, sq_empty_n;
-    assign bg_fin     = bg_q && (rnd_q == 5'd23);                       // hoan vi nen xong chu ky nay
+    assign bg_fin     = bg_q && (rnd_q == RL);                       // hoan vi nen xong chu ky nay
     assign sq_empty_n = (sqn_q - 6'(sq_fire) - 6'(sq_fire2)) == '0;   // dem rong sau chu ky nay
 
     always_comb begin
@@ -155,7 +156,7 @@ module mk_keccak
                 end
                 PH_PERM: begin
                     a_q <= a_rnd;
-                    if (rnd_q == 5'd23) begin
+                    if (rnd_q == RL) begin
                         rnd_q <= '0; phase_q <= ret_q;
                         if (ret_q == PH_SQUEEZE) begin
                             // block dau: nap dem, hoan vi nen block sau ngay

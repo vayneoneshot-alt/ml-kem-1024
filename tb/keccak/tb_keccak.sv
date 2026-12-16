@@ -1,16 +1,17 @@
 // Kiem keccak (P2.5, spec Keccak) voi bo vectors/block/keccak/cases.vec
 // (NIST CAVP SHA3-256/512, SHAKE128/256 + bai theo cach core dung; dap an hashlib).
 // - Bai chan: ab_valid / sq_ready luon 1, kiem so chu ky tu init toi sq_valid dau tien
-//   dung bang thoi gian spec muc 5 (hap thu 1/word, PERM 24, PAD 1-2).
+//   dung bang thoi gian spec muc 5 (hap thu 1/word, PERM PC = 12 chu ky (D43), PAD 1-2).
 // - Bai le: ab_valid, sq_ready bat tat ngau nhien.
 // - Vat nhieu block (SHAKE do dai ra lon), word cuoi 1-4 byte, block day o word cuoi.
 // - init giua phien (ABSORB, SQUEEZE, PERM), clr giua PERM -> A = 0 (K4), IDLE.
-// - Dem block vat (D41): bai chan, vat nhieu block phai lien mach khi rate > 24 (hoan vi nen an
-//   sau thoi gian doc dem): so chu ky vat = so word + (so block - 1) * max(0, 24 - rate).
+// - Dem block vat (D41): bai chan, vat nhieu block phai lien mach khi rate >= PC (hoan vi nen an
+//   sau thoi gian doc dem): so chu ky vat = so word + (so block - 1) * max(0, PC - rate).
 // - Vat 64 bit (D42): bai le dat sq_two ngau nhien khi sq_two_ok, kiem ca sq_hi.
 // - Bai do dai 0 byte bi bo: giao dien chi nhan ab_nb 1..4 (core khong bam chuoi rong).
 // Loi co y (tb/keccak/neg.txt): +neg_tb, +neg_k1
 module tb_keccak;
+    localparam int PC = 12;   // so chu ky mot hoan vi (2 vong/chu ky, D43)
     import mk_pkg::*;
 
     logic       clk = 1'b0, rst_n = 1'b0, clr = 1'b0, init = 1'b0;
@@ -50,13 +51,13 @@ module tb_keccak;
         pos = 0;
         for (int i = 0; i < nw - 1; i++) begin
             t += 1;
-            if (pos + 1 == rw) begin t += 24; pos = 0; end else pos++;
+            if (pos + 1 == rw) begin t += PC; pos = 0; end else pos++;
         end
         t += 1;                    // word cuoi
         if (nb < 4)              t += 1;          // PAD: 0x80
-        else if (pos + 1 == rw)  t += 24 + 2;     // PERM, PAD suffix + 0x80
+        else if (pos + 1 == rw)  t += PC + 2;     // PERM, PAD suffix + 0x80
         else                     t += 2;
-        t += 24;                   // PERM cuoi
+        t += PC;                   // PERM cuoi
         return t;                  // chu ky (tinh tu init = 0) co sq_valid = 1 dau tien
     endfunction
 
@@ -125,7 +126,7 @@ module tb_keccak;
             begin
                 int nblk, gap, expv;
                 nblk = (nwo + rate_w(km) - 1) / rate_w(km);
-                gap  = (24 > rate_w(km)) ? 24 - rate_w(km) : 0;
+                gap  = (PC > rate_w(km)) ? PC - rate_w(km) : 0;
                 expv = nwo + (nblk - 1) * gap;
                 checks++;
                 if (t_last - t_first + 1 != expv)
