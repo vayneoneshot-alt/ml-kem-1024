@@ -191,7 +191,7 @@ Cơ sở: mô hình chu kỳ `model/xof_cycle.py` (khớp RTL `m5` từng chu k�
 | :--- | :--- | :--- |
 | OPT3.1 | FIFO byte `sample_ntt` 12 byte (D39) | **Xong (2026-12-16).** `BMS` KeyGen 4 431,1 → 3 770,4 (đúng mô hình); KeyGen trung bình 10 777 → 10 115 |
 | OPT3.2 | `sample_ntt` tách 6 byte/chu kỳ (D40) | **Xong (2026-12-16).** `BMS` KeyGen 3 770,4 → 3 303,2 (đúng mô hình); KeyGen trung bình 9 645 |
-| OPT3.3 | Đệm block vắt trong `keccak` | Chưa |
+| OPT3.3 | Đệm block vắt trong `keccak` (D41) | **Xong (2026-12-16).** `BMS` KeyGen 3 303,2 → 2 607,0 (đúng mô hình); KeyGen trung bình 8 944 |
 | OPT3.4 | Vắt 64 bit tới `sample_ntt` + BaseMul `BMS` 1 chu kỳ/word (8 làn) | Chưa |
 | OPT3.5 | Keccak 2 vòng/chu kỳ | Chưa |
 | OPT3.6 | Lệnh gộp `SEED` | Chưa |

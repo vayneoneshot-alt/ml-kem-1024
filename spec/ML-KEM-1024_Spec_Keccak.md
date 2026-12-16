@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.2 |
-| Ngày | 2026-12-04 |
+| Phiên bản | v0.3 |
+| Ngày | 2026-12-16 |
 | Module RTL | `keccak` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.5, 5.5) |
 | Quyết định | D6 (một lõi dùng chung), D7 (1 vòng/chu kỳ), D23 |
@@ -70,6 +70,9 @@ Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 
 | `pos` | 6 | Chỉ số word trong block hiện tại, `0 .. R−1` (`R` = rate tính bằng word) |
 | `rnd` | 5 | Bộ đếm vòng `0 .. 23` |
 | `phase` | 3 | `IDLE`, `ABSORB`, `PAD`, `PERM`, `SQUEEZE` |
+| `sqb` | 1344 | Đệm block vắt (D41): phần rate của block hiện tại, word cũ nhất ở bit thấp |
+| `sqn` | 6 | Số word còn trong đệm |
+| `bg` | 1 | Đang hoán vị nền trong pha `SQUEEZE` (dùng chung `rnd`) |
 | `pad_*` | — | Vị trí suffix còn chờ XOR và cờ "cần permutation trước khi pad" |
 
 `rst_n = 0` và `clr = 1` đều đưa mọi thanh ghi về 0 và `phase ← IDLE` (Spec_Top mục 9, S7).
@@ -90,8 +93,12 @@ Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 
 > Ghi chú: với các đầu vào của ML-KEM-1024 (mục 6) không có trường hợp block đầy đúng ở word cuối, nhưng RTL **PHẢI** xử lý đúng trường hợp này để khối dùng chung được cho mọi độ dài.
 
 ### 4.2. Vắt (squeeze)
-- `sq_valid = 1` khi và chỉ khi `phase = SQUEEZE`; `sq_data` = word `pos` của trạng thái.
-- Khi truyền: `pos ← pos + 1`. Nếu `pos + 1 = R`: `PERM` 24 chu kỳ, `pos ← 0`, quay lại `SQUEEZE`.
+Vắt qua đệm block (D41):
+- Ở vòng cuối của `PERM` trước `SQUEEZE`: `sqb ← A'[0 .. 32R−1]` (A' là trạng thái sau vòng đó), `sqn ← R`, `bg ← 1` (hoán vị nền block sau bắt đầu ngay chu kỳ kế tiếp).
+- `sq_valid = 1` khi và chỉ khi `phase = SQUEEZE` và `sqn ≠ 0`; `sq_data = sqb[31:0]`. Khi truyền: `sqb ← sqb >> 32`, `sqn ← sqn − 1`.
+- Khi `bg = 1`: mỗi chu kỳ một vòng trên `A`; sau vòng 23, `bg ← 0`.
+- Nếu sau chu kỳ này đệm rỗng và trạng thái sẵn sàng (`bg = 0`, hoặc hoán vị nền xong đúng chu kỳ này): nạp block mới `sqb ← A[0 .. 32R−1]` (lấy kết quả vòng vừa tính nếu vừa xong), `sqn ← R`, `bg ← 1`.
+- Hệ quả: khi khối nhận lấy mỗi chu kỳ một word, vắt liền mạch nếu `R ≥ 24` (XOF 42, SHAKE256 34); với G (R = 18) mỗi block sau chờ 6 chu kỳ. Bản đầu (v0.2) dừng 24 chu kỳ sau mỗi block.
 - Keccak không biết độ dài đầu ra. Khối tiêu thụ dừng bằng cách hạ `sq_ready`; microcode kết thúc phiên bằng `init` (phiên mới) hoặc `clr`.
 - Với G và H, microcode **KHÔNG ĐƯỢC** vắt quá 16 word (G) hoặc 8 word (H). Assertion ở byte mover.
 
@@ -138,8 +145,9 @@ Mỗi chu kỳ trong `PERM` tính một vòng `Rnd(A, rnd)` tổ hợp và ghi l
  IDLE ──────────► ABSORB ───────────────► PAD ──► PERM ──► SQUEEZE
   ▲                │  ▲  block đầy                 (24)      │  ▲
   │ clr/rst_n      ▼  │                                      ▼  │ hết block
-  └──────────── PERM (24) ◄── (cùng khối PERM)          PERM (24)
+  └──────────── PERM (24) ◄── (cùng khối PERM)    hoán vị nền (bg, 24)
 ```
+Trong `SQUEEZE`, hoán vị block sau chạy nền song song với việc vắt từ đệm (D41).
 `init` ở bất kỳ pha nào đưa về `ABSORB` với trạng thái 0.
 
 ---
@@ -151,7 +159,7 @@ Mỗi chu kỳ trong `PERM` tính một vòng `Rnd(A, rnd)` tổ hợp và ghi l
 | Hấp thụ 1 word | 1 (khi `ab_valid`) |
 | Pha `PAD` | 1–2 |
 | Permutation | 24 |
-| Vắt 1 word | 1 (khi `sq_ready`) |
+| Vắt 1 word | 1 (khi `sq_ready`); giữa hai block: 0 nếu `R ≥ 24` và khối nhận không chặn (D41) |
 
 Thời gian Keccak chỉ phụ thuộc độ dài thông điệp và nhịp của nguồn/đích, **không phụ thuộc giá trị dữ liệu** (D23).
 
@@ -189,7 +197,7 @@ Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_rea
 | K1 | `ab_nb < 4` chỉ khi `ab_last = 1`; các byte không hợp lệ của `ab_data` bằng 0 |
 | K2 | Không có truyền `ab_*` khi `phase ≠ ABSORB`; không có truyền `sq_*` khi `phase ≠ SQUEEZE` |
 | K3 | `ab_ready`, `sq_valid` chỉ hạ ngay sau một lần truyền hoặc khi `init`/`clr` (quy tắc ổn định) |
-| K4 | Sau `clr` hoặc `rst_n`, `A = 0` |
+| K4 | Sau `clr` hoặc `rst_n`, `A = 0`, `sqb = 0`, `sqn = 0`, `bg = 0` (cũng sau `init`) |
 | K5 | Không có nhánh phụ thuộc giá trị `A` hoặc `ab_data` |
 
 ---
@@ -199,3 +207,4 @@ Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_rea
 | :--- | :--- | :--- |
 | v0.1 | 2026-12-03 | Bản nháp đầu |
 | v0.2 | 2026-12-04 | P2.5: RTL `rtl/keccak/mk_keccak.sv` (trạng thái 1600 bit phẳng, một vòng tổ hợp/chu kỳ). Mục 5: thời gian chính xác của RTL. Kiểm: CAVP SHA3-256/512, SHAKE128/256 + bài theo cách core dùng (3598 bài; bỏ 4 bài 0 byte vì giao diện chỉ nhận `ab_nb` 1..4, ML-KEM không băm chuỗi rỗng), nhịp đều và ngẫu nhiên, `init` giữa phiên, `clr` giữa `PERM`. Giao diện và hành vi không đổi |
+| v0.3 | 2026-12-16 | OPT3.3, D41: đệm block vắt `sqb` 1344 bit, hoán vị nền trong `SQUEEZE`. Giao diện và chức năng không đổi; testbench thêm kiểm vắt nhiều block liền mạch khi nhịp đều và kiểm đệm bằng 0 sau reset/`clr` |

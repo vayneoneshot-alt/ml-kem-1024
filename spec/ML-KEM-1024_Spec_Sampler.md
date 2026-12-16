@@ -110,7 +110,7 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 
 ### 3.3. Vi kiến trúc
 ```text
- in_data (4 B) ──► byte buffer BB (12 byte, FIFO) ──► tách 3 byte ──► 2 ứng viên ──► so < q
+ in_data (4 B) ──► byte buffer BB (12 byte, FIFO) ──► tách 2 × 3 byte ──► 4 ứng viên ──► so < q
                                                                     │
                        so_data (48 bit) ◄── gom 4 ◄── FIFO hệ số CF (12 × 12 bit) ◄┘
 ```

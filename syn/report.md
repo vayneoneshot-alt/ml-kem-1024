@@ -96,6 +96,24 @@ Nangate45 không có SRAM nên RAM thành flip-flop; trên chip thật ba RAM s�
 
 ---
 
+### 2.5. Tổng hợp lại ở mốc `m6` (sau OPT3.1–3.3)
+
+Cùng lệnh, 2026-12-16. Mục 2.1–2.4 là mốc `m5`; bảng dưới so hai mốc.
+
+| Chỉ số | `m5` | `m6` | Chênh |
+| :--- | ---: | ---: | ---: |
+| Diện tích logic (µm²) | 98 725 (123,7 kGE) | 113 945 (142,8 kGE) | +15 220 (+15,4 %) |
+| — `keccak` | 38 843 | 52 026 | +13 183 |
+| — `sample_ntt` | 2 412 | 4 606 | +2 194 |
+| Diện tích tổng (µm²) | 619 250 | 634 391 | +2,4 % |
+| Flip-flop | 67 044 | 68 475 | +1 431 |
+| Chu kỳ nhỏ nhất ước tính | 3,217 ns (310,8 MHz) | 3,203 ns (312,2 MHz) | gần như không đổi; netlist phẳng không còn tên nên chưa xác nhận điểm đầu/cuối |
+| `check`, latch | 0, 0 | 0, 0 | |
+
+`keccak` tăng vì đệm vắt D41: 1 351 flip-flop cộng mux dịch 32 bit và mux nạp block (từ trạng thái hoặc từ kết quả vòng vừa tính). `sample_ntt` tăng vì FIFO 12 byte, 2 nhóm tách và FIFO hệ số 12 (D39, D40). Đổi lại KeyGen giảm 10 777 → 8 944 chu kỳ (−17 %); tích diện tích logic × chu kỳ KeyGen giảm khoảng 4 %.
+
+Kiểm ở mốc: Icarus và sv2v (Verilator, Icarus) cho `sample_ntt`, `keccak`; core sau sv2v bộ `basic` có `+s5=3`; core trên Icarus bộ `basic` (`+stride=6`). Tất cả đạt.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -122,6 +140,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | `m5` | 10 702–10 875 (10 777) | 11 377–11 554 (11 453) | 14 574–14 751 (14 649) | 4 431,1 / 4 431,1 |
 | OPT3.1: FIFO byte 12 B (D39) | 10 055–10 197 (10 115) | 10 730–10 879 (10 791) | 13 927–14 075 (13 987) | 3 770,4 / 3 770,4 |
 | OPT3.2: sampler 6 B/chu kỳ (D40) | 9 621–9 700 (9 645) | 10 297–10 395 (10 320) | 13 494–13 592 (13 517) | 3 303,2 / 3 303,2 |
+| OPT3.3: đệm block vắt (D41) | 8 934–8 969 (8 944) | 9 609–9 644 (9 620) | 12 806–12 841 (12 816) | 2 607,0 / 2 607,0 |
 
 Đường lỗi không đổi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`).
 

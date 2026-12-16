@@ -318,6 +318,11 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Lý do:** sau D39, sampler 3 byte/chu kỳ là nút cổ chai của `BMS`. Với 2 nhóm, sampler nhanh hơn luồng vào 4 byte/chu kỳ của Keccak. Mô hình và RTL: `BMS` KeyGen 3 770,4 → 3 303,2, bớt thêm khoảng 467 chu kỳ mỗi phép.
 - **Hệ quả:** thêm 2 bộ so sánh 12 bit và mạng dồn hệ số vào `CF` (0–4 hệ số mỗi chu kỳ). Nút cổ chai chuyển sang tốc độ vắt của Keccak (4 byte/chu kỳ, dừng 24 chu kỳ mỗi block).
 
+### D41. Đệm block vắt trong `keccak` — `ĐÃ CHỌN` (2026-12-16, OPT3.3)
+- **Chọn:** thanh ghi dịch `sqb` 1344 bit (rate lớn nhất, 42 word). Khi một block sẵn sàng, phần rate được chép vào `sqb` và Keccak hoán vị block sau ngay (hoán vị nền); `sq_data` là 32 bit thấp của `sqb`. Áp dụng cho mọi chế độ.
+- **Lý do:** trước đây Keccak chỉ hoán vị khi đã vắt hết 42 word, nên mỗi block của XOF tốn thời gian vắt cộng 24 chu kỳ nối tiếp. Đệm giấu hoán vị sau thời gian đọc. Mô hình chọn phương án này trước Keccak 2 vòng vì lợi hơn khi làm riêng (738 so với 577 chu kỳ trên RTL gốc) và tốn ít logic hơn. Mô hình và RTL: `BMS` KeyGen 3 303,2 → 2 607,0.
+- **Hệ quả:** thêm 1 351 flip-flop (đệm + đếm + cờ). Đệm chứa dữ liệu trung gian (kể cả đầu ra G, J, PRF) nên được xóa bởi `rst_n`, `clr`, `init` như `A` (K4); testbench core kiểm đệm bằng 0 sau mỗi phép (S7). Đầu ra đọc thẳng từ bit thấp của thanh ghi dịch nên bỏ được mux đọc word của trạng thái ở chiều vắt. Thời gian chỉ phụ thuộc độ dài và nhịp (D23).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -418,3 +423,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-04 | Thêm D38 (`L_MM = 2`) |
 | 2026-12-16 | Thêm D39 (FIFO byte `sample_ntt` 12 byte, OPT3.1) |
 | 2026-12-16 | Thêm D40 (`sample_ntt` tách 2 nhóm/chu kỳ, OPT3.2) |
+| 2026-12-16 | Thêm D41 (đệm block vắt trong `keccak`, OPT3.3) |

@@ -5,6 +5,9 @@
 //   - word cuoi nb < 4: XOR suffix vao byte nb cung chu ky; PAD 1 chu ky (0x80 vao word R-1)
 //   - word cuoi nb = 4, block chua day: PAD 2 chu ky (suffix vao word pos+1, roi 0x80)
 //   - word cuoi nb = 4, block vua day: PERM truoc, roi PAD 2 chu ky (suffix vao word 0)
+// Vat qua dem block (D41): khi hoan vi xong, phan rate (toi da 42 word) chep vao thanh ghi dich sqb;
+// sq_data = 32 bit thap cua sqb. Keccak hoan vi block sau ngay (nen, bg) trong luc khoi nhan doc dem;
+// dem rong va hoan vi nen xong thi nap block moi cung chu ky.
 // Thoi gian chi phu thuoc do dai va nhip valid/ready, khong phu thuoc du lieu (D23, K5).
 module mk_keccak
     import mk_pkg::*;
@@ -36,6 +39,9 @@ module mk_keccak
     phase_e        phase_q, ret_q;
     logic          pad_pend_q;      // suffix con cho XOR o pha PAD
     logic [5:0]    pad_w_q;         // word nhan suffix
+    logic [1343:0] sqb_q;           // dem block vat (D41), word cu nhat o bit thap
+    logic [5:0]    sqn_q;           // so word con trong dem
+    logic          bg_q;            // dang hoan vi nen (pha SQUEEZE)
 
     // ------------------------------------------------------------ hang theo che do
     logic [5:0] rate_c;             // rate tinh bang word 32 bit
@@ -85,12 +91,16 @@ module mk_keccak
     logic [1599:0] a_rnd;
 
     assign ab_ready = (phase_q == PH_ABSORB);
-    assign sq_valid = (phase_q == PH_SQUEEZE);
+    assign sq_valid = (phase_q == PH_SQUEEZE) && (sqn_q != '0);
     assign ab_fire  = ab_valid && ab_ready;
     assign sq_fire  = sq_valid && sq_ready;
     assign cur_w    = a_q[32*pos_q +: 32];
-    assign sq_data  = sq_valid ? cur_w : '0;
+    assign sq_data  = sq_valid ? sqb_q[31:0] : '0;
     assign a_rnd    = kround(a_q, rnd_q);
+
+    logic bg_fin, sq_empty_n;
+    assign bg_fin     = bg_q && (rnd_q == 5'd23);                       // hoan vi nen xong chu ky nay
+    assign sq_empty_n = (sqn_q - 6'(sq_fire)) == '0;                    // dem rong sau chu ky nay
 
     always_comb begin
         ab_x = ab_data;
@@ -102,9 +112,11 @@ module mk_keccak
         if (!rst_n || clr) begin
             a_q <= '0; kmode_q <= '0; pos_q <= '0; rnd_q <= '0;
             phase_q <= PH_IDLE; ret_q <= PH_IDLE; pad_pend_q <= 1'b0; pad_w_q <= '0;
+            sqb_q <= '0; sqn_q <= '0; bg_q <= 1'b0;
         end else if (init) begin
             a_q <= '0; kmode_q <= kmode; pos_q <= '0; rnd_q <= '0;
             phase_q <= PH_ABSORB; ret_q <= PH_IDLE; pad_pend_q <= 1'b0; pad_w_q <= '0;
+            sqb_q <= '0; sqn_q <= '0; bg_q <= 1'b0;
         end else begin
             case (phase_q)
                 PH_ABSORB: if (ab_fire) begin
@@ -136,12 +148,26 @@ module mk_keccak
                     a_q <= a_rnd;
                     if (rnd_q == 5'd23) begin
                         rnd_q <= '0; phase_q <= ret_q;
+                        if (ret_q == PH_SQUEEZE) begin
+                            // block dau: nap dem, hoan vi nen block sau ngay
+                            sqb_q <= a_rnd[1343:0]; sqn_q <= rate_c; bg_q <= 1'b1;
+                        end
                     end else rnd_q <= rnd_q + 1'b1;
                 end
-                PH_SQUEEZE: if (sq_fire) begin
-                    if (pos_q + 1'b1 == rate_c) begin
-                        pos_q <= '0; phase_q <= PH_PERM; ret_q <= PH_SQUEEZE;
-                    end else pos_q <= pos_q + 1'b1;
+                PH_SQUEEZE: begin
+                    if (bg_q) begin
+                        a_q <= a_rnd;
+                        if (bg_fin) begin rnd_q <= '0; bg_q <= 1'b0; end
+                        else rnd_q <= rnd_q + 1'b1;
+                    end
+                    if (sq_fire) begin
+                        sqb_q <= sqb_q >> 32; sqn_q <= sqn_q - 1'b1;
+                    end
+                    if (sq_empty_n && (!bg_q || bg_fin)) begin
+                        // dem rong va trang thai san sang: nap block moi, hoan vi nen tiep
+                        sqb_q <= bg_q ? a_rnd[1343:0] : a_q[1343:0];
+                        sqn_q <= rate_c; bg_q <= 1'b1; rnd_q <= '0;
+                    end
                 end
                 default: ;
             endcase

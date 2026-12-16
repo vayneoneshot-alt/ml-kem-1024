@@ -5,6 +5,8 @@
 // - Bai le: ab_valid, sq_ready bat tat ngau nhien.
 // - Vat nhieu block (SHAKE do dai ra lon), word cuoi 1-4 byte, block day o word cuoi.
 // - init giua phien (ABSORB, SQUEEZE, PERM), clr giua PERM -> A = 0 (K4), IDLE.
+// - Dem block vat (D41): bai chan, vat nhieu block phai lien mach khi rate > 24 (hoan vi nen an
+//   sau thoi gian doc dem): so chu ky vat = so word + (so block - 1) * max(0, 24 - rate).
 // - Bai do dai 0 byte bi bo: giao dien chi nhan ab_nb 1..4 (core khong bam chuoi rong).
 // Loi co y (tb/keccak/neg.txt): +neg_tb, +neg_k1
 module tb_keccak;
@@ -58,7 +60,7 @@ module tb_keccak;
 
     // chay mot bai: tra ve so chu ky tu init toi sq_valid dau tien
     task automatic run_case(input int km, input int nin, input int nout, input bit gaps, input string nm);
-        int nw, nwo, t, t_first, k;
+        int nw, nwo, t, t_first, t_last, k;
         bit first;
         nw = (nin + 3) / 4;
         nwo = (nout + 3) / 4;
@@ -94,6 +96,7 @@ module tb_keccak;
                 checks++;
                 if ((sq_data & m) !== (e & m))
                     fail($sformatf("%s word %0d: %h, ky vong %h", nm, k, sq_data, e));
+                t_last = t;
                 k++;
             end
             @(negedge clk); t++;
@@ -105,6 +108,15 @@ module tb_keccak;
             n_timed++;
             if (t_first != exp_first(km, nin))
                 fail($sformatf("%s: sq_valid dau o chu ky %0d, ky vong %0d", nm, t_first, exp_first(km, nin)));
+            begin
+                int nblk, gap, expv;
+                nblk = (nwo + rate_w(km) - 1) / rate_w(km);
+                gap  = (24 > rate_w(km)) ? 24 - rate_w(km) : 0;
+                expv = nwo + (nblk - 1) * gap;
+                checks++;
+                if (t_last - t_first + 1 != expv)
+                    fail($sformatf("%s: vat %0d word mat %0d chu ky, ky vong %0d (D41)", nm, nwo, t_last - t_first + 1, expv));
+            end
         end
         if (nwo > rate_w(km)) n_multi++;
         n_case++;
@@ -140,7 +152,7 @@ module tb_keccak;
         neg_tb = $test$plusargs("neg_tb");
         repeat (3) @(negedge clk);
         checks++;
-        if (ab_ready !== 1'b0 || sq_valid !== 1'b0 || dut.a_q !== '0) fail("trang thai reset");
+        if (ab_ready !== 1'b0 || sq_valid !== 1'b0 || dut.a_q !== '0 || dut.sqb_q !== '0) fail("trang thai reset");
         rst_n = 1'b1;
         @(negedge clk);
 
@@ -174,7 +186,8 @@ module tb_keccak;
         repeat (10) @(negedge clk);
         clr = 1'b1; @(negedge clk); clr = 1'b0;
         checks++;
-        if (dut.a_q !== '0 || ab_ready !== 1'b0 || sq_valid !== 1'b0) fail("clr: A != 0 hoac chua ve IDLE (K4)");
+        if (dut.a_q !== '0 || dut.sqb_q !== '0 || dut.sqn_q !== '0 || dut.bg_q !== 1'b0
+            || ab_ready !== 1'b0 || sq_valid !== 1'b0) fail("clr: A/dem != 0 hoac chua ve IDLE (K4)");
         run_case(1, 3, 32, 1'b1, "sau-clr");
 
         if (errors == 0)

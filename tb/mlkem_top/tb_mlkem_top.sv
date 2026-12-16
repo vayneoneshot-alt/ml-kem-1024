@@ -263,6 +263,8 @@ module tb_mlkem_top;
         for (int i = 0; i < 64; i++)
             if (dut.u_regfile.r_q[i] !== '0) begin err($sformatf("S7: regfile[%0d] != 0", i)); break; end
         if (dut.u_keccak.a_q !== '0)       err("S7: trang thai Keccak != 0");
+        if (dut.u_keccak.sqb_q !== '0 || dut.u_keccak.sqn_q !== '0 || dut.u_keccak.bg_q !== 1'b0)
+                                           err("S7: dem vat Keccak != 0");
         if (dut.u_ctrl.ekerr_q !== 1'b0 || dut.u_ctrl.dkerr_q !== 1'b0) err("S7: ekerr/dkerr != 0");
         if (dut.u_codec.buf_q !== '0)      err("S7: codec.buf_q != 0");
         if (dut.u_sntt.bb_q !== '0 || dut.u_sntt.cf_q !== '0) err("S7: sample_ntt BB/CF != 0");

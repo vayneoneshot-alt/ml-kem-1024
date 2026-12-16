@@ -40,20 +40,20 @@ Số chu kỳ khi luồng không ngắt quãng (đo trên Verilator, chi tiết 
 
 | Phép | Chu kỳ |
 | :--- | :--- |
-| KeyGen | 9 621 – 9 700 |
-| Encaps | 10 297 – 10 395 |
-| Decaps | 13 494 – 13 592 |
+| KeyGen | 8 934 – 8 969 |
+| Encaps | 9 609 – 9 644 |
+| Decaps | 12 806 – 12 841 |
 
 Tổng hợp cả lõi với thư viện cell FreePDK45 / Nangate45 (góc typical 1,1 V, 25 °C), Yosys và OpenSTA:
 
 | Chỉ số | Giá trị |
 | :--- | ---: |
-| Diện tích logic, không tính RAM | 98 725 µm² (123,7 kGE) |
-| Diện tích RAM dựng bằng flip-flop (thư viện không có SRAM) | 520 525 µm² |
-| Diện tích tổng | 619 250 µm² (776,0 kGE) |
-| Flip-flop | 67 044 (trong đó 61 824 là mảng RAM) |
+| Diện tích logic, không tính RAM | 113 945 µm² (142,8 kGE) |
+| Diện tích RAM dựng bằng flip-flop (thư viện không có SRAM) | 520 447 µm² |
+| Diện tích tổng | 634 391 µm² (795,0 kGE) |
+| Flip-flop | 68 475 (trong đó 61 824 là mảng RAM) |
 | Latch, vòng tổ hợp | 0, 0 |
-| Đường dài nhất | 3,217 ns, ước tính 310,8 MHz |
+| Đường dài nhất | 3,203 ns, ước tính 312,2 MHz |
 
 Đây là ước tính **trước layout** (không có trễ dây và cây clock), một góc duy nhất; chưa đo công suất. Chi tiết theo khối: [`syn/report.md`](syn/report.md).
 
