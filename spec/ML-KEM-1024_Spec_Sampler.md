@@ -136,7 +136,7 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 | Giới hạn số vòng | **Không** (D28, FIPS 203 Appendix B). Xác suất cần > 280 lần lặp là $2^{-261}$ |
 | Phụ thuộc dữ liệu | Có, nhưng chỉ phụ thuộc `ρ` (công khai) — được phép (Spec_Top S6) |
 
-Từ OPT3.4, tốc độ trung bình bị chặn bởi Keccak: khi vắt 8 byte/chu kỳ, đệm 42 word cạn sau 21 chu kỳ; với hoán vị 24 chu kỳ phải chờ 3 chu kỳ mỗi block (D41, D42), từ D43 (12 chu kỳ) thì không chờ. `poly_alu` nhận 1 word/chu kỳ nên không còn chặn.
+Từ OPT3.4, tốc độ trung bình bị chặn bởi Keccak: khi vắt 8 byte/chu kỳ, đệm 42 word cạn sau 21 chu kỳ; với hoán vị 24 chu kỳ phải chờ 3 chu kỳ mỗi block (D41, D42). `poly_alu` nhận 1 word/chu kỳ nên không còn chặn.
 
 **RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 128 bit, `CF` 144 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **3 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 95..462 chu kỳ (bản đầu 187..905; D39: 150..769; D40: 112..547) tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
 

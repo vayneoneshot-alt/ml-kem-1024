@@ -242,7 +242,7 @@ Chi tiết: spec Ctrl/Mem/HostIF mục A.2, B.2, C.3.
 | `ctrl` | Sequencer đọc ROM microcode, phát lệnh cho các khối, chờ `done`, giữ cờ lỗi `ekerr`, `dkerr` (**không** giữ và không đọc `neq`), phát `done`/`status` | D3, D23, D27, D29 | Ctrl/Mem/HostIF, Phần C |
 | `host_if` / byte mover | Nhận/xuất nhịp 32 bit; chuyển word giữa host, `regfile`, `keccak`, `codec`, `c_buf` (mọi đường logic [1]–[5], [11], [12]); mux `KOUT` | D1, D16, D17, D29 | Ctrl/Mem/HostIF, Phần B |
 | `regfile` | 8 thanh ghi 32 byte: ρ, σ, z, h, m, K, r, K̄ | — | Ctrl/Mem/HostIF, Phần B |
-| `keccak` | Keccak-f[1600] 2 vòng/chu kỳ (D43) + sponge cấu hình rate/suffix cho G, H, J, PRF, XOF | D6, D7 | Keccak |
+| `keccak` | Keccak-f[1600] 1 vòng/chu kỳ + sponge cấu hình rate/suffix cho G, H, J, PRF, XOF | D6, D7 | Keccak |
 | `sample_ntt` | Alg. 7: rejection sampling từ luồng XOF, xuất hệ số cho ALU | D10, D28 | Sampler |
 | `sample_cbd2` | Alg. 8 với $\eta = 2$: 128 B → 256 hệ số, ghi vào `poly_mem` | D4 | Sampler |
 | `poly_alu` | NTT, NTT⁻¹, BaseMul (có cộng dồn, nhận luồng từ `sample_ntt`), ADD, SUB; 4 butterfly; Barrett; ROM zeta | D8, D9, D13, D26 | NTT/ALU |
@@ -501,7 +501,7 @@ Mọi kiểm thử **PHẢI** lấy vector từ `vectors/` và gọi theo tên b
 
 | Spec khối | File | Module RTL | Nội dung chính | Mục decisions |
 | :--- | :--- | :--- | :--- | :--- |
-| Keccak | `ML-KEM-1024_Spec_Keccak.md` | `keccak` | Permutation 2 vòng/chu kỳ (D43), sponge 4 chế độ, padding/suffix tự động, giao tiếp 32 bit, trả lời các câu hỏi mục 4.5 | — |
+| Keccak | `ML-KEM-1024_Spec_Keccak.md` | `keccak` | Permutation 1 vòng/chu kỳ, sponge 4 chế độ, padding/suffix tự động, giao tiếp 32 bit, trả lời các câu hỏi mục 4.5 | — |
 | Sampler | `ML-KEM-1024_Spec_Sampler.md` | `sample_cbd2`, `sample_ntt` | CBD η = 2 (2 chu kỳ/word vào), rejection sampling 3 byte/chu kỳ, luồng word 48 bit tới ALU | — |
 | NTT/ALU | `ML-KEM-1024_Spec_NTT_ALU.md` | `poly_alu` (`bf_unit` ×4, ROM zeta) | Lịch 4 làn trên 2 bank, Barrett, BaseMul Karatsuba 2 chu kỳ/word, γ lấy từ ROM zeta | O6, O12 |
 | Codec | `ML-KEM-1024_Spec_Codec.md` | `codec` | 8 lệnh mã hóa/giải mã, bộ đệm bit LSB-first, Compress bằng nhân hằng, modulus check | O12 |

@@ -30,7 +30,7 @@
 | D4 | Phạm vi tham số | Chỉ ML-KEM-1024 |
 | D5 | Nền tảng | Chỉ mô phỏng + tổng hợp logic (Yosys; số chính thức với Nangate45) |
 | D6 | Keccak | Một lõi dùng chung cho G, H, J, PRF, XOF |
-| D7 | Keccak tốc độ | 1 vòng/chu kỳ (24 chu kỳ/permutation); thay bởi D43: 2 vòng/chu kỳ |
+| D7 | Keccak tốc độ | 1 vòng/chu kỳ (24 chu kỳ/permutation); D43 thử 2 vòng/chu kỳ rồi bỏ |
 | D8 | Butterfly | 4 butterfly unit (kiểm độc lập trước khi ghép, xem D26) |
 | D9 | Rút gọn mod q | Barrett |
 | D10 | Sinh Â | On-the-fly (SampleNTT đổ thẳng vào BaseMul) |
@@ -111,7 +111,7 @@ Một permutation Keccak-f[1600] + một sponge có rate và hậu tố (suffix)
 
 - **Hệ quả:** các phép băm không chạy song song với nhau. Trong lúc sinh Â on-the-fly, Keccak bận cho XOF nên không thể hấp thụ trước seed kế tiếp.
 
-### D7. Keccak 1 vòng/chu kỳ — `ĐÃ CHỌN`, thay bởi D43 (2026-12-16)
+### D7. Keccak 1 vòng/chu kỳ — `ĐÃ CHỌN` (giữ sau khi thử D43)
 24 chu kỳ mỗi permutation. Đường tổ hợp ngắn nhất trong các phương án.
 
 ### D8. 4 butterfly unit — `ĐÃ CHỌN`
@@ -330,10 +330,11 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Kết quả:** mô hình và RTL cùng cho `BMS` KeyGen 2 607,0 → 2 103,3 chu kỳ (`done` của BMS ở `c0 + 8`, sớm hơn BMM 1 chu kỳ). KeyGen trung bình 8 944 → 8 443.
 - **Hệ quả:** thêm 4 `bf_unit` (mỗi làn có một bộ nhân), các thanh ghi `P0..P2, c0, c1` của cặp 1, FIFO byte 16. Bản đồ slot KeyGen đổi (spec Ctrl/Mem A.3); Encaps/Decaps không đổi. Thời gian BMS vẫn chỉ phụ thuộc ρ (công khai, D23).
 
-### D43. Keccak 2 vòng/chu kỳ — `ĐÃ CHỌN` (2026-12-16, OPT3.5, thay D7)
+### D43. Keccak 2 vòng/chu kỳ — `ĐÃ BỎ` (2026-12-16, OPT3.5; làm, kiểm xong rồi quay lại D7)
 - **Chọn:** mỗi chu kỳ tính hai vòng Keccak-f nối tiếp (`Rnd(Rnd(A, 2r), 2r + 1)`), hoán vị 12 chu kỳ; `rnd` đếm 0..11, hằng vòng lấy theo `2r` và `2r + 1`.
 - **Lý do:** sau D42, sinh Â bị chặn bởi Keccak: đệm 42 word cạn sau 21 chu kỳ khi lấy 2 word/chu kỳ, phải chờ hoán vị nền 24 chu kỳ. Hai vòng/chu kỳ giấu hết thời gian hoán vị sau thời gian đọc đệm. Mô hình và RTL: `BMS` KeyGen 2 103,3 → 1 911,3. Hoán vị nhanh hơn còn rút ngắn CBD (PRF), G, H, J: KeyGen 8 443 → 7 999, đường lỗi `ek` 1 225 → 1 081.
 - **Hệ quả:** logic vòng tăng gấp đôi (bản thứ hai của θ, ρ, π, χ, ι) và đường tổ hợp dài gấp đôi trong `keccak`; đường găng và diện tích đo lại ở mốc sau OPT3.6. D7 chọn 1 vòng vì "đường ngắn nhất"; theo đo ở `m6`, đường găng nằm ở `poly_alu` (khoảng 3,2 ns) nên còn chỗ cho Keccak dài hơn. Thời gian vẫn chỉ phụ thuộc độ dài và nhịp (D23).
+- **Bỏ (2026-12-16, sau mốc tổng hợp):** RTL đúng và khớp mô hình, nhưng tổng hợp sau OPT3.6 cho `keccak` tăng thêm khoảng 30 000 µm² (số đo chính xác ở `syn/report.md` mục 2.6) mà chỉ bớt khoảng 440 chu kỳ KeyGen (8 107 → 7 663 khi có `SEED`). Người duyệt chọn giữ 1 vòng/chu kỳ. Lịch sử: commit `0430a67` làm, commit sau đó bỏ.
 
 ### D44. Lệnh gộp `SEED` — `ĐÃ CHỌN` (2026-12-16, OPT3.6)
 - **Chọn:** `KINIT` có thêm cờ `seed` và các trường `reg`, `imm`, `nb`. Khi `seed = 1`, cùng xung `init` Keccak nạp thẳng trạng thái sau khi hấp thụ và pad `REG(reg) ‖ imm[0..nb−1]` (32 + nb byte, gọn trong 1 block), rồi hoán vị ngay chu kỳ sau. `regfile` có thêm cổng đọc rộng 256 bit. Mọi phiên PRF (CBD) và XOF (BMS) dùng lệnh này.
@@ -445,4 +446,5 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Thêm D41 (đệm block vắt trong `keccak`, OPT3.3) |
 | 2026-12-16 | Thêm D42 (BMS 1 word/chu kỳ, vắt 64 bit, KeyGen đổi slot ê/t̂, OPT3.4) |
 | 2026-12-16 | Thêm D43 (Keccak 2 vòng/chu kỳ, OPT3.5), thay D7 |
+| 2026-12-16 | Bỏ D43, quay lại D7 (diện tích) |
 | 2026-12-16 | Thêm D44 (lệnh gộp `SEED`, OPT3.6) |

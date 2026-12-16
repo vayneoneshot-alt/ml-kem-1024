@@ -261,10 +261,11 @@ Keccak 2 vòng còn lợi thêm ở CBD (12 chu kỳ mỗi lệnh, khoảng 100 
 | 2. Sampler 6 B/chu kỳ | 3 303,2 | 9 645 | D40 |
 | 3. Đệm block vắt | 2 607,0 | 8 944 | D41 |
 | 4. Vắt 64 bit + BMS 1 word/chu kỳ | 2 103,3 | 8 443 | D42 |
-| 5. Keccak 2 vòng/chu kỳ | 1 911,3 | 7 999 | D43 |
+| 5. Keccak 2 vòng/chu kỳ | 1 911,3 | 7 999 | D43 (đã bỏ) |
 | 6. Lệnh gộp `SEED` | 1 895,3 | 7 663 | D44 |
+| Bản cuối: bỏ bước 5 (Keccak 1 vòng) | 2 087,3 | 8 107 | D7, D44 |
 
-Tổng: KeyGen −28,9 %, Encaps −27,4 %, Decaps −22,4 % so với `m5`. Phần bớt thực tế lớn hơn cột "bớt" ở 6.4 vì Keccak 2 vòng và `SEED` còn rút ngắn CBD (PRF), G, H, J, vốn nằm ngoài chuỗi sinh Â của mô hình.
+Bản cuối so với `m5`: KeyGen −24,8 %, Encaps −23,4 %, Decaps −18,3 % (khi còn Keccak 2 vòng: −28,9 %, −27,4 %, −22,4 %; bỏ vì diện tích, D43). Phần bớt thực tế lớn hơn cột "bớt" ở 6.4 vì Keccak 2 vòng và `SEED` còn rút ngắn CBD (PRF), G, H, J, vốn nằm ngoài chuỗi sinh Â của mô hình.
 
 Hai chỗ mô hình phải chỉnh khi làm:
 - Bước 4: cách đọc lệch một word để tránh trùng bank (6.5) sai; đã đổi slot ê/t̂ của KeyGen sang parity 1 (D42). BMS ghi sớm hơn 1 chu kỳ so với giả định (`done` = word cuối + 8).
