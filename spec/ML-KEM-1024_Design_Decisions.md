@@ -313,6 +313,11 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Lý do:** với 8 byte và `bcnt ≤ 4`, số byte trong FIFO đi theo vòng 4 → 5 → 2 → 6 → 3, nên cứ 5 chu kỳ có 1 chu kỳ chỉ còn 2 byte, không tách được: sampler chạy 2,4 byte/chu kỳ thay vì 3. Mô hình `model/xof_cycle.py` dự đoán và RTL đo đúng: `BMS` trung bình bộ `basic` 4 431,1 → 3 770,4 (KeyGen), bớt khoảng 661 chu kỳ mỗi phép. Giá: 32 flip-flop.
 - **Hệ quả:** sampler có thể đọc thừa tối đa 2 word XOF (trước là 1); phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`, microcode `KINIT` cho phiên sau. Thời gian vẫn chỉ phụ thuộc ρ (công khai).
 
+### D40. `sample_ntt` tách 2 nhóm 3 byte mỗi chu kỳ — `ĐÃ CHỌN` (2026-12-16, OPT3.2)
+- **Chọn:** tách tối đa 2 nhóm (6 byte, 4 ứng viên) mỗi chu kỳ; FIFO hệ số `CF` 12. Số nhóm `ng` là số lớn nhất ≤ 2 sao cho đủ byte và `CF` còn chỗ cho 2·`ng` hệ số; ứng viên nhận theo thứ tự, dừng ở hệ số thứ 256.
+- **Lý do:** sau D39, sampler 3 byte/chu kỳ là nút cổ chai của `BMS`. Với 2 nhóm, sampler nhanh hơn luồng vào 4 byte/chu kỳ của Keccak. Mô hình và RTL: `BMS` KeyGen 3 770,4 → 3 303,2, bớt thêm khoảng 467 chu kỳ mỗi phép.
+- **Hệ quả:** thêm 2 bộ so sánh 12 bit và mạng dồn hệ số vào `CF` (0–4 hệ số mỗi chu kỳ). Nút cổ chai chuyển sang tốc độ vắt của Keccak (4 byte/chu kỳ, dừng 24 chu kỳ mỗi block).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -412,3 +417,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-04 | Thêm D37 (Decaps với `ek` trong `dk` có hệ số ≥ q: theo FIPS 203) |
 | 2026-12-04 | Thêm D38 (`L_MM = 2`) |
 | 2026-12-16 | Thêm D39 (FIFO byte `sample_ntt` 12 byte, OPT3.1) |
+| 2026-12-16 | Thêm D40 (`sample_ntt` tách 2 nhóm/chu kỳ, OPT3.2) |

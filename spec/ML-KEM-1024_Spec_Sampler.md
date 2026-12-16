@@ -112,14 +112,14 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 ```text
  in_data (4 B) ──► byte buffer BB (12 byte, FIFO) ──► tách 3 byte ──► 2 ứng viên ──► so < q
                                                                     │
-                       so_data (48 bit) ◄── gom 4 ◄── FIFO hệ số CF (8 × 12 bit) ◄┘
+                       so_data (48 bit) ◄── gom 4 ◄── FIFO hệ số CF (12 × 12 bit) ◄┘
 ```
 
 | Thành phần | Mô tả |
 | :--- | :--- |
 | `BB` | FIFO byte độ sâu 12 (D39), bộ đếm `bcnt` (0..12). Byte cũ nhất ra trước |
-| Tách | Mỗi chu kỳ, nếu `bcnt ≥ 3` và `cfcnt ≤ 6`: lấy 3 byte cũ nhất, tính `d1`, `d2`, đẩy 0, 1 hoặc 2 hệ số vào `CF` |
-| `CF` | FIFO hệ số độ sâu 8, bộ đếm `cfcnt` (0..8), nhận tối đa 2 hệ số/chu kỳ |
+| Tách | Mỗi chu kỳ tách `ng` nhóm 3 byte cũ nhất (D40): `ng` là số lớn nhất ≤ 2 thỏa `bcnt ≥ 3·ng` và `cfcnt + 2·ng ≤ 12`. Mỗi nhóm cho 2 ứng viên; tối đa 4 ứng viên được so `< q` và đẩy vào `CF` theo đúng thứ tự, dừng ở hệ số thứ 256 |
+| `CF` | FIFO hệ số độ sâu 12, bộ đếm `cfcnt` (0..12), nhận tối đa 4 hệ số/chu kỳ |
 | Gom | Khi `cfcnt ≥ 4`: `so_valid = 1`, `so_data` = 4 hệ số cũ nhất (cũ nhất ở `c0`); truyền xong thì lấy 4 hệ số ra |
 | `jcnt` | Số hệ số đã nhận (0..256). Khi đạt 256, ngừng tách |
 | `wcnt` | Số word đã xuất (0..64) |
@@ -130,14 +130,14 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 
 | Đại lượng | Giá trị |
 | :--- | :--- |
-| Thông lượng tách | 3 byte/chu kỳ → tối đa 2 hệ số/chu kỳ |
+| Thông lượng tách | 6 byte/chu kỳ → tối đa 4 hệ số/chu kỳ (D40; đầu vào 4 byte/chu kỳ nên thực tế bị chặn bởi Keccak) |
 | Số byte cần trung bình | ≈ 472,5 B (≈ 118 word XOF) |
 | Giới hạn số vòng | **Không** (D28, FIPS 203 Appendix B). Xác suất cần > 280 lần lặp là $2^{-261}$ |
 | Phụ thuộc dữ liệu | Có, nhưng chỉ phụ thuộc `ρ` (công khai) — được phép (Spec_Top S6) |
 
 Tốc độ thực tế bị chặn bởi `poly_alu` (BaseMul 2 chu kỳ/word, spec NTT/ALU) và Keccak (24 chu kỳ/permutation mỗi 42 word).
 
-**RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 96 bit, `CF` 96 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **2 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 150..769 chu kỳ (bản 8 byte: 187..905) tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
+**RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 96 bit, `CF` 144 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **2 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 112..547 chu kỳ (bản đầu 187..905; D39: 150..769) tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
 
 ---
 
