@@ -33,7 +33,8 @@ module tb_host_if;
 
     mk_host_if dut (.*);
     mk_regfile u_rf (.clk, .rst_n, .clr(rf_clr), .we(rf_we), .waddr(rf_waddr), .wdata(rf_wdata),
-                     .ra_addr(rf_ra_addr), .ra_data(rf_ra_data), .rb_addr(rf_rb_addr), .rb_data(rf_rb_data));
+                     .ra_addr(rf_ra_addr), .ra_data(rf_ra_data), .rb_addr(rf_rb_addr), .rb_data(rf_rb_data),
+                     .s_reg(3'd0), .s_data());
     mk_c_buf u_cb (.clk, .rst_n, .clr(cb_clr), .wr_en(cb_wr_en), .wr_data(cb_wr_data),
                    .cmp_en(cb_cmp_en), .cmp_data(cb_cmp_data), .zero_en(1'b0), .zero_addr('0), .neq);
 

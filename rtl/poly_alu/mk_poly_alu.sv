@@ -369,17 +369,23 @@ module mk_poly_alu
     end
 
     // ------------------------------------------------------------ cong ghi
-    word_t bm_h, dold;
+    word_t bm_h, bm_b, dold, as_x, as_y, as_h;
     logic  wr_last;
 
-    always_comb begin
-        // BaseMul: word dst cu ve o c0+2 (BMM) / c0+1 (BMS), dung o c0+4+2L / c0+3+2L -> dd[2L+1]
-        dold = dd[NDD-1];
-        bm_h = is_bms ? {c1db[L], c0b_q, c1d[L], c0_q} : {c1d[L], c0_q, h0_q};
-        if (acc_q)
-            for (int i = 0; i < 4; i++)
-                bm_h[COEF_W*i +: COEF_W] = madd(word_coef(dold, i), word_coef(bm_h, i));
+    // Ket qua BaseMul va ADD/SUB tinh o khoi rieng, khoi ghi chi chon (Icarus: tranh khoi
+    // always_comb doc lai bien no ghi, tung lam mo phong Icarus treo o vong lap khong tre)
+    assign dold = dd[NDD-1];
+    assign bm_b = is_bms ? {c1db[L], c0b_q, c1d[L], c0_q} : {c1d[L], c0_q, h0_q};
+    assign as_x = same_q ? aq : r0_data;
+    assign as_y = same_q ? r0_data : r1_data;
+    for (genvar i = 0; i < 4; i++) begin : g_wr
+        assign bm_h[COEF_W*i +: COEF_W] = acc_q ? madd(word_coef(dold, i), word_coef(bm_b, i))
+                                                : word_coef(bm_b, i);
+        assign as_h[COEF_W*i +: COEF_W] = is_sub ? msub(word_coef(as_x, i), word_coef(as_y, i))
+                                                 : madd(word_coef(as_x, i), word_coef(as_y, i));
+    end
 
+    always_comb begin
         w0_en = 1'b0; w0_slot = dst_q; w0_w = '0; w0_data = '0;
         w1_en = 1'b0; w1_slot = dst_q; w1_w = '0; w1_data = '0;
         wr_last = 1'b0;
@@ -402,14 +408,8 @@ module mk_poly_alu
             w0_en = 1'b1; w0_w = pcE.w; w0_data = bm_h;
             wr_last = pcE.last;
         end else if (aw_q.v) begin
-            w0_en = 1'b1; w0_w = aw_q.w;
+            w0_en = 1'b1; w0_w = aw_q.w; w0_data = as_h;
             wr_last = aw_q.last;
-            for (int i = 0; i < 4; i++) begin
-                coef_t x, y;
-                x = word_coef(same_q ? aq : r0_data, i);
-                y = word_coef(same_q ? r0_data : r1_data, i);
-                w0_data[COEF_W*i +: COEF_W] = is_sub ? msub(x, y) : madd(x, y);
-            end
         end
     end
 

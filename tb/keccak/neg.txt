@@ -1,3 +1,4 @@
 # Loi co y cho keccak: "+plusarg|chuoi phai co trong log"
 +neg_tb|SAI:
 +neg_k1|ASSERT K1
++neg_seed|ASSERT K7

@@ -4,7 +4,7 @@
 //         DONE (T+2, status = 3), IDLE (T+3).
 //   FETCH: ROM doc dong bo tai pc. EXEC: giai ma, phat xung start toi khoi, chot lenh vao ir.
 //   WAIT: cho dieu kien xong (C.3), roi pc + 1, FETCH.
-//   KINIT, NOP, BRERR, CALL, RET xong ngay o EXEC; END: chot status, xoa ekerr/dkerr/cdst -> DONE.
+//   KINIT (ca dang SEED, D44), NOP, BRERR, CALL, RET xong ngay o EXEC; END: chot status, xoa ekerr/dkerr/cdst -> DONE.
 // ctrl chi xuat tin hieu chon (pm_sel, sq_sel); cac mux poly_mem va luong vat Keccak nam o top.
 // neq KHONG vao ctrl (H2, MC1).
 module mk_ctrl
@@ -25,6 +25,8 @@ module mk_ctrl
     // keccak
     output logic        kc_init,
     output logic [1:0]  kc_kmode,
+    output logic        kc_seed,         // KINIT dang SEED: keccak nap REG(kc_sreg) + km_imm/km_nb (D44)
+    output logic [2:0]  kc_sreg,
     // host_if / byte mover
     output logic        mv_start,
     output logic [2:0]  mv_src,
@@ -94,7 +96,9 @@ module mk_ctrl
     assign exec = (st_q == S_EXEC);
 
     assign kc_init   = exec && opc == 4'(OPC_KINIT);
-    assign kc_kmode  = rom_q[1:0];
+    assign kc_kmode  = rom_q[I_KM_LO +: 2];
+    assign kc_seed   = kc_init && rom_q[I_KSEED];
+    assign kc_sreg   = rom_q[I_KREG_LO +: 3];
     assign km_start  = exec && opc == 4'(OPC_KIMM);
     assign km_imm    = rom_q[I_IMM_LO +: 16];
     assign km_nb     = rom_q[I_NB_LO +: 2];

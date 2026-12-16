@@ -27,6 +27,9 @@ module mk_mlkem_top
     logic        clr, ce_start, ce_done;
     logic        kc_init;
     logic [1:0]  kc_kmode;
+    logic        kc_seed;
+    logic [2:0]  kc_sreg;
+    logic [255:0] rf_s_data;
     logic        mv_start, mv_klast, cdst, km_start;
     logic [2:0]  mv_src, mv_reg;
     logic [7:0]  mv_dst;
@@ -47,7 +50,7 @@ module mk_mlkem_top
     mk_ctrl u_ctrl (
         .clk, .rst_n, .start, .op, .busy, .done, .status,
         .clr, .ce_start, .ce_done,
-        .kc_init, .kc_kmode,
+        .kc_init, .kc_kmode, .kc_seed, .kc_sreg,
         .mv_start, .mv_src, .mv_dst, .mv_n, .mv_reg, .mv_klast, .cdst,
         .km_start, .km_imm, .km_nb, .hif_done, .hcmp_ne,
         .cd_start, .cd_cop, .cd_slot, .cd_chk, .cd_done, .cd_err,
@@ -75,6 +78,7 @@ module mk_mlkem_top
 
     mk_keccak u_keccak (
         .clk, .rst_n, .clr, .init(kc_init), .kmode(kc_kmode),
+        .seed(kc_seed), .seed_data(rf_s_data), .seed_imm(km_imm), .seed_nb(km_nb),
         .ab_data(kc_ab_data), .ab_nb(kc_ab_nb), .ab_last(kc_ab_last),
         .ab_valid(kc_ab_valid), .ab_ready(kc_ab_ready),
         .sq_data(kc_sq_data), .sq_valid(kc_sq_valid), .sq_ready(kc_sq_ready),
@@ -98,7 +102,8 @@ module mk_mlkem_top
 
     mk_regfile u_regfile (
         .clk, .rst_n, .clr, .we(rf_we), .waddr(rf_waddr), .wdata(rf_wdata),
-        .ra_addr(rf_ra_addr), .ra_data(rf_ra_data), .rb_addr(rf_rb_addr), .rb_data(rf_rb_data)
+        .ra_addr(rf_ra_addr), .ra_data(rf_ra_data), .rb_addr(rf_rb_addr), .rb_data(rf_rb_data),
+        .s_reg(kc_sreg), .s_data(rf_s_data)
     );
 
     // ------------------------------------------------------------ c_buf

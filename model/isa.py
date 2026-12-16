@@ -28,7 +28,8 @@ CDST = {"HOST": 0, "CCMP": 1}
 # (ten truong, bit thap, so bit) cho tung opcode
 LAYOUT = {
     "NOP": [], "CLEAR": [], "RET": [], "END": [],
-    "KINIT": [("kmode", 0, 2)],
+    # KINIT seed=1 (lenh gop SEED, D44): init + nap REG(reg) 32 B + imm (nb byte, word cuoi) mot lan
+    "KINIT": [("imm", 0, 16), ("nb", 16, 2), ("kmode", 18, 2), ("reg", 20, 3), ("seed", 23, 1)],
     "KIMM": [("imm", 0, 16), ("nb", 16, 2)],
     "MOVE": [("src", 33, 3), ("dst", 25, 8), ("n", 18, 7), ("reg", 15, 3), ("cop", 11, 4),
              ("slot", 7, 4), ("klast", 6, 1), ("chk", 5, 1)],
@@ -64,6 +65,7 @@ class Instr:
     acc: int = 0
     target: object = 0        # nhan (str) truoc khi assembler phan giai, so sau do
     cdst: int = 0
+    seed: int = 0
 
 
 def check_fields(ins):
@@ -107,6 +109,8 @@ def disasm(ins):
     """Chuoi de doc cho trace va listing."""
     o = ins.op
     if o == "KINIT":
+        if ins.seed:
+            return f"KINIT {KMODE_NAME[ins.kmode]}, SEED({REG_NAME[ins.reg]}, 0x{ins.imm:04x}, {ins.nb})"
         return f"KINIT {KMODE_NAME[ins.kmode]}"
     if o == "KIMM":
         return f"KIMM 0x{ins.imm:04x}, {ins.nb}"

@@ -68,7 +68,9 @@ def check_instr(pc, ins):
         err(pc, ins, str(e))
     if decode(w) != ins:
         err(pc, ins, "decode(encode) khong ra lenh ban dau")
-    if o == "KIMM":
+    if o == "KINIT" and not ins.seed and (ins.imm or ins.nb or ins.reg):
+        err(pc, ins, "KINIT khong SEED nhung imm/nb/reg khac 0")
+    if o == "KIMM" or (o == "KINIT" and ins.seed):
         if ins.nb not in (1, 2):
             err(pc, ins, "nb phai la 1 hoac 2")
         if ins.nb == 1 and ins.imm >> 8:
@@ -161,6 +163,9 @@ def walk(prog, entry_pc, name):
                 if kc["absorbed"] and not kc["final"]:
                     err(pc, ins, "KINIT khi phien truoc hap thu do dang")
                 st["kc"] = {"mode": ins.kmode, "final": False, "absorbed": False, "sq": 0}
+                if ins.seed:                                           # SEED: hap thu xong luon
+                    rd_reg(pc, ins, ins.reg, st)
+                    st["kc"].update(final=True, absorbed=True)
             elif o == "KIMM":
                 absorb(True)
             elif o == "MOVE":

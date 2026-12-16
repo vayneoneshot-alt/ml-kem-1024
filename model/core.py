@@ -47,6 +47,9 @@ class Core:
                 pass
             elif o == "KINIT":
                 self.kc.init(ins.kmode)
+                if ins.seed:                              # lenh gop SEED (D44)
+                    self.kc.absorb(self.reg[ins.reg], False)
+                    self.kc.absorb(ins.imm.to_bytes(2, "little")[:ins.nb], True)
             elif o == "KIMM":
                 self.kc.absorb(ins.imm.to_bytes(2, "little")[:ins.nb], True)
             elif o == "MOVE":

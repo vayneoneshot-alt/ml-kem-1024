@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.7 (bản nháp) |
+| Phiên bản | v0.8 (bản nháp) |
 | Ngày | 2026-12-16 |
 | Module RTL | Phần A: `poly_mem`, `c_buf`, `clear_eng` · Phần B: `host_if` (byte mover), `regfile` · Phần C: `ctrl`, ROM microcode |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 |
@@ -138,10 +138,10 @@ Lệnh microcode `CLEAR`:
 | Nội dung | 8 thanh ghi × 32 B: mã `reg` 0 ρ, 1 σ, 2 z, 3 h, 4 m, 5 K, 6 r, 7 K̄ |
 | Tổ chức | Flip-flop, 64 word × 32 bit, địa chỉ `{reg[2:0], idx[2:0]}`; word `idx` chứa byte `4·idx .. 4·idx+3` (cùng quy ước little-endian) |
 | Cổng ghi | 1 (đích `REG` của byte mover) |
-| Cổng đọc | Tổ hợp: nguồn `REG`; nguồn `KOUT` (đọc đồng thời K và K̄); `HCMP` (đọc `h`) |
+| Cổng đọc | Tổ hợp: nguồn `REG`; nguồn `KOUT` (đọc đồng thời K và K̄); `HCMP` (đọc `h`); cổng rộng S đọc cả một thanh ghi 256 bit cho lệnh `SEED` (D44) |
 | Reset/xóa | `rst_n` và `clr` đưa về 0 |
 
-**RTL (P2.8):** `rtl/regfile/mk_regfile.sv`. Cổng: `clr`; ghi `we`, `waddr[5:0]`, `wdata`; đọc tổ hợp `ra_addr` → `ra_data`, `rb_addr` → `rb_data`. Byte mover dùng cổng A cho nguồn `REG`, cho `K[idx]` (nguồn `KOUT`) và `h[idx]` (đích `HCMP`); cổng B luôn đọc `K̄[idx]`.
+**RTL (P2.8):** `rtl/regfile/mk_regfile.sv`. Cổng: `clr`; ghi `we`, `waddr[5:0]`, `wdata`; đọc tổ hợp `ra_addr` → `ra_data`, `rb_addr` → `rb_data`, `s_reg[2:0]` → `s_data[255:0]` (word 0 ở bit thấp, D44). Byte mover dùng cổng A cho nguồn `REG`, cho `K[idx]` (nguồn `KOUT`) và `h[idx]` (đích `HCMP`); cổng B luôn đọc `K̄[idx]`.
 
 ## B.2. Byte mover: nguồn và đích
 
@@ -246,25 +246,25 @@ Ngoài lệnh `MOVE` liên quan host: `in_ready = 0`, `out_valid = 0` (Spec_Top 
 
 **RTL (P2.9):** `rtl/ctrl/mk_ctrl.sv`. ROM nạp bằng `$readmemh("rtl/gen/mk_ucode_rom.hex")`, đọc đồng bộ.
 
-- **Thời gian:** `start` ở chu kỳ T → `FETCH` ở T+1 → `EXEC` (phát lệnh) ở T+2. Mỗi lệnh tốn `FETCH` + `EXEC` = 2 chu kỳ, cộng thời gian `WAIT`. Khối báo xong ở chu kỳ D thì lệnh sau phát ở D+2. `KINIT`, `NOP`, `BRERR`, `CALL`, `RET` xong ngay ở `EXEC`. `END` ở `EXEC` chu kỳ x thì `done` ở x+1.
+- **Thời gian:** `start` ở chu kỳ T → `FETCH` ở T+1 → `EXEC` (phát lệnh) ở T+2. Mỗi lệnh tốn `FETCH` + `EXEC` = 2 chu kỳ, cộng thời gian `WAIT`. Khối báo xong ở chu kỳ D thì lệnh sau phát ở D+2. `KINIT` (cả dạng `SEED`), `NOP`, `BRERR`, `CALL`, `RET` xong ngay ở `EXEC`. `END` ở `EXEC` chu kỳ x thì `done` ở x+1.
 - **`RCLR`:** ở chu kỳ R (đầu tiên có `rst_n = 1`), phát `clr` và `start` cho `clear_eng`; `clear_eng.done` ở R+512; `IDLE` (`busy = 0`) từ R+513.
-- **Lệnh tới khối:** xung `start` (`kc_init`, `km_start`, `mv_start`, `cd_start`, `cbd_start`, `sn_start`, `alu_start`, `ce_start` + `clr`) kèm trường lấy thẳng từ lệnh (C.2). `cd_start` đi cùng `mv_start` khi `MOVE` có nguồn hoặc đích `CODEC`. `MOVE` xong khi đã thấy cả `host_if.done` và `codec.done` (nếu dùng), hai xung có thể đến ở chu kỳ khác nhau.
+- **Lệnh tới khối:** xung `start` (`kc_init` kèm `kc_seed`, `kc_sreg` khi là `SEED`, `km_start`, `mv_start`, `cd_start`, `cbd_start`, `sn_start`, `alu_start`, `ce_start` + `clr`) kèm trường lấy thẳng từ lệnh (C.2). `cd_start` đi cùng `mv_start` khi `MOVE` có nguồn hoặc đích `CODEC`. `MOVE` xong khi đã thấy cả `host_if.done` và `codec.done` (nếu dùng), hai xung có thể đến ở chu kỳ khác nhau.
 - **Chọn chủ sở hữu:** `ctrl` chỉ xuất `pm_sel` (cổng `poly_mem`: 0 `poly_alu`, 1 `codec` khi đang chờ `MOVE`, 2 `sample_cbd2` khi đang chờ `CBD`) và `sq_sel` (luồng vắt Keccak: 0 `host_if`, 1 `sample_cbd2`, 2 `sample_ntt` khi đang chờ `BMS`). Các mux nằm ở top (P3.1).
 - **Cờ:** `ekerr ← 1` khi `codec.err`, `dkerr ← 1` khi `host_if.hcmp_ne`. `neq` không vào `ctrl` (H2).
 - **Assertion:** U1 (`pc` ngoài chương trình, `CALL` lồng nhau, `RET` ngoài chương trình con), U2 (`status` đổi ngoài chu kỳ `done`), khối báo xong khi `ctrl` không chờ.
 
 ## C.2. Định dạng lệnh
 
-ROM **512 × 40 bit**, `pc` 9 bit. Chương trình hiện có **317 lệnh**. `ENTRY[0..2]` (địa chỉ bắt đầu KeyGen, Encaps, Decaps) là hằng do assembler sinh.
+ROM **512 × 40 bit**, `pc` 9 bit. Chương trình hiện có **219 lệnh** (317 trước lệnh gộp `SEED`, D44). `ENTRY[0..2]` (địa chỉ bắt đầu KeyGen, Encaps, Decaps) là hằng do assembler sinh.
 
-Assembler (`python model/asm.py`) sinh vào `rtl/gen/`: `mk_ucode_rom.hex` (512 dòng, mỗi dòng 10 chữ số hex, đọc bằng `$readmemh`; ô không dùng = 0 = `NOP`), `mk_ucode_entry.svh` (`UCODE_LEN`, `ENTRY_KEYGEN = 0`, `ENTRY_ENCAPS = 130`, `ENTRY_DECAPS = 148`) và `mk_ucode.lst` (địa chỉ, mã, lệnh). `python model/asm.py --check` báo nếu file sinh ra cũ hơn nguồn.
+Assembler (`python model/asm.py`) sinh vào `rtl/gen/`: `mk_ucode_rom.hex` (512 dòng, mỗi dòng 10 chữ số hex, đọc bằng `$readmemh`; ô không dùng = 0 = `NOP`), `mk_ucode_entry.svh` (`UCODE_LEN`, `ENTRY_KEYGEN = 0`, `ENTRY_ENCAPS = 82`, `ENTRY_DECAPS = 100`) và `mk_ucode.lst` (địa chỉ, mã, lệnh). `python model/asm.py --check` báo nếu file sinh ra cũ hơn nguồn.
 
 `opc = instr[39:36]`. Các trường theo từng lệnh (bit không dùng = 0):
 
 | `opc` | Lệnh | Trường |
 | :---: | :--- | :--- |
 | 0 | `NOP` | — |
-| 1 | `KINIT` | `[1:0]` kmode (0 G, 1 H, 2 SHAKE256 = J/PRF, 3 XOF) |
+| 1 | `KINIT` | `[19:18]` kmode (0 G, 1 H, 2 SHAKE256 = J/PRF, 3 XOF); `[23]` seed; khi seed = 1 (lệnh gộp `SEED`, D44): `[22:20]` reg, `[15:0]` imm, `[17:16]` nb (1 hoặc 2); khi seed = 0 các trường này bằng 0 |
 | 2 | `KIMM` | `[15:0]` imm (byte đầu ở `[7:0]`), `[17:16]` nb (1 hoặc 2) |
 | 3 | `MOVE` | `[35:33]` src, `[32:25]` dst (mask), `[24:18]` n, `[17:15]` reg, `[14:11]` cop, `[10:7]` slot, `[6]` klast, `[5]` chk |
 | 4 | `CBD` | `[3:0]` slot |
@@ -284,7 +284,7 @@ Assembler (`python model/asm.py`) sinh vào `rtl/gen/`: `mk_ucode_rom.hex` (512 
 
 | Lệnh | Hành động | Xong khi |
 | :--- | :--- | :--- |
-| `KINIT` | Xung `init` + `kmode` tới Keccak | Ngay (1 chu kỳ) |
+| `KINIT` | Xung `init` + `kmode` tới Keccak. Dạng `SEED` (seed = 1, D44): cùng xung đó, Keccak nạp thẳng `REG(reg)` (32 B, qua cổng S của `regfile`) ‖ `imm` (nb byte) ‖ suffix ‖ pad, rồi hoán vị ngay chu kỳ sau; tương đương `KINIT` + `MOVE REG(reg) → KECCAK, n=8` + `KIMM imm, nb` | Ngay (1 chu kỳ) |
 | `KIMM` | Đưa word `{16'b0, imm}` vào Keccak với `ab_nb = nb`, `ab_last = 1`. Các byte không dùng **PHẢI** bằng 0 (spec Keccak K1): byte mover mở rộng `imm` bằng 0 lên 32 bit, và khi `nb = 1` assembler bảo đảm `imm[15:8] = 0` | Word được nhận (`ab_ready`) |
 | `MOVE` | Cấu hình byte mover (B.2); nếu có codec, phát `start` codec với `cop`, `slot`, `chk` | Đủ `n` nhịp fire **và** codec `done` (nếu dùng) **và** pipeline `CCMP` trống |
 | `CBD` | Nối `sq_*` Keccak → `sample_cbd2`; `start` với `slot` | `sample_cbd2.done` |
@@ -333,9 +333,9 @@ Mười lỗi cố ý (đổi parity, bỏ `CLEAR`, đặt `BRERR` sớm, vắt 
 
 Viết dạng giả mã có vòng lặp; assembler **trải phẳng** mọi vòng lặp (ROM không có lệnh lặp). Nguồn chính xác: `model/program.py`; bản trải phẳng: `rtl/gen/mk_ucode.lst`.
 
-`SEED(reg, imm, nb)` là viết tắt của `MOVE REG(reg) → KECCAK, n=8` rồi `KIMM imm, nb`.
+`KINIT mode, SEED(reg, imm, nb)` là **một lệnh** (`KINIT` có seed = 1, D44), tương đương `KINIT mode` + `MOVE REG(reg) → KECCAK, n=8` + `KIMM imm, nb` (trước OPT3.6 đúng là ba lệnh đó).
 
-### C.5.1. KeyGen (130 lệnh)
+### C.5.1. KeyGen (82 lệnh)
 ```text
 KEYGEN: KINIT G
         MOVE HOST → KECCAK, n=8                          ; d
@@ -343,10 +343,10 @@ KEYGEN: KINIT G
         MOVE HOST → REG(z), n=8
         MOVE KECCAK → REG(ρ), n=8
         MOVE KECCAK → REG(σ), n=8
-        for N in 0..7:  KINIT PRF; SEED(σ, N, 1); CBD (N<4 ? S[N] : TK[N-4])
+        for N in 0..7:  KINIT PRF, SEED(σ, N, 1); CBD (N<4 ? S[N] : TK[N-4])
         for s in S0..S3, TK0..TK3:  NTT s
         for i in 0..3, j in 0..3:
-                KINIT XOF; SEED(ρ, j | i<<8, 2)          ; ρ ‖ j ‖ i → Â[i][j]
+                KINIT XOF, SEED(ρ, j | i<<8, 2)          ; ρ ‖ j ‖ i → Â[i][j]
                 BMS dst=TK[i], g=S[j], acc=1             ; t̂[i] = ê[i] + Σ Â[i][j]∘ŝ[j]
         KINIT H
         for i in 0..3:  MOVE CODEC(ENC12, TK[i]) → HOST + KECCAK, n=96
@@ -417,14 +417,14 @@ ERR:    CLEAR
         END                                              ; status = 1 hoặc 2
 ```
 
-### C.5.5. K-PKE.Encrypt dùng chung (126 lệnh)
+### C.5.5. K-PKE.Encrypt dùng chung (76 lệnh)
 ```text
-ENC:    for N in 0..3:  KINIT PRF; SEED(r, N, 1); CBD Y[N]
+ENC:    for N in 0..3:  KINIT PRF, SEED(r, N, 1); CBD Y[N]
         for j in 0..3:  NTT Y[j]
         for i in 0..3:
-                KINIT PRF; SEED(r, 4+i, 1); CBD E                 ; e1[i]
+                KINIT PRF, SEED(r, 4+i, 1); CBD E                 ; e1[i]
                 for j in 0..3:
-                        KINIT XOF; SEED(ρ, i | j<<8, 2)            ; ρ ‖ i ‖ j → Â[j][i]
+                        KINIT XOF, SEED(ρ, i | j<<8, 2)            ; ρ ‖ i ‖ j → Â[j][i]
                         BMS dst=ACC, g=Y[j], acc=(j>0)
                 INTT ACC
                 ADD ACC, ACC, E                                    ; u[i]
@@ -432,7 +432,7 @@ ENC:    for N in 0..3:  KINIT PRF; SEED(r, N, 1); CBD Y[N]
         BMM ACC, T0, Y0, acc=0
         for j in 1..3:  BMM ACC, T[j], Y[j], acc=1
         INTT ACC
-        KINIT PRF; SEED(r, 8, 1); CBD E                            ; e2
+        KINIT PRF, SEED(r, 8, 1); CBD E                            ; e2
         ADD ACC, ACC, E
         MOVE REG(m) → CODEC(DD1, E), n=8                           ; μ
         ADD ACC, ACC, E                                            ; v
@@ -475,3 +475,4 @@ Khi `dk` hợp lệ, đường Decaps sau `BRERR` không có rẽ nhánh. Các l
 | v0.5 | 2026-12-04 | P2.2: cổng RTL của `poly_mem`, `c_buf`, `clear_eng` (A.2, A.4, A.5); thời gian chi tiết của `CLEAR`; thanh ghi đọc RAM về 0 khi xóa |
 | v0.6 | 2026-12-04 | P2.8: cổng RTL và thời gian của `regfile` (B.1), `host_if` (B.3): `done` của `MOVE` (+2 chu kỳ khi có `CCMP`), `KIMM`, cách nối `valid`/`ready` để mọi đích nhận cùng chu kỳ. P2.9: RTL `ctrl` (C.1): thời gian từng trạng thái, `RCLR`, tín hiệu chọn `pm_sel`/`sq_sel` (mux ở top) |
 | v0.7 | 2026-12-16 | OPT3.4, D42: KeyGen đặt ê/t̂ vào slot 1, 2, 4, 7 (`TK`, parity 1) để `BMS TK_i, S_j` có `dst`, `g` khác parity; MC4 thêm ràng buộc parity cho `BMS`. Encaps/Decaps không đổi |
+| v0.8 | 2026-12-16 | OPT3.6, D44: lệnh gộp `SEED` = `KINIT` có seed = 1 (C.2: kmode chuyển sang `[19:18]`; C.3), cổng đọc rộng S của `regfile` (B.1), `ctrl` thêm `kc_seed`, `kc_sreg`. Chương trình 317 → 219 lệnh; mọi phiên PRF và XOF dùng `SEED` |

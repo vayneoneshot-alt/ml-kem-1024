@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.5 |
+| Phiên bản | v0.6 |
 | Ngày | 2026-12-16 |
 | Module RTL | `keccak` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.5, 5.5) |
@@ -53,6 +53,9 @@ Mọi đầu vào ML-KEM-1024 đều có độ dài $4a + b$ byte với $b \in \
 | `sq_ready` | in | 1 | Khối tiêu thụ nhận word |
 | `sq_hi` | out | 32 | Word thứ hai của đệm vắt, `sqb[63:32]` (D42); 0 khi `sq_two_ok = 0` |
 | `sq_two_ok` | out | 1 | Đệm còn ≥ 2 word |
+| `seed` | in | 1 | Cùng `init`: nạp thẳng seed thay vì hấp thụ (D44, lệnh `SEED`) |
+| `seed_data` | in | 256 | 32 byte đầu của thông điệp (word 0 ở bit thấp), từ cổng S của `regfile` |
+| `seed_imm`, `seed_nb` | in | 16, 2 | 1–2 byte cuối của thông điệp (byte đầu ở `[7:0]`), `nb` ∈ {1, 2} (K7) |
 | `sq_two` | in | 1 | Khối tiêu thụ lấy 2 word trong lần truyền này (chỉ `sample_ntt` dùng; chỉ hợp lệ khi `sq_two_ok`, K6) |
 
 Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 3.4. **Quy tắc ổn định:** `ab_ready` và `sq_valid` chỉ được hạ ngay sau một lần truyền (hoặc khi `init`/`clr`), không bao giờ tự hạ khi chưa có truyền. Byte mover dựa vào quy tắc này để giữ `out_valid` ổn định (Spec_Top BP3).
@@ -94,6 +97,9 @@ Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 
   4. `PERM` 12 chu kỳ, rồi `pos ← 0`, `phase ← SQUEEZE`.
 
 > Ghi chú: với các đầu vào của ML-KEM-1024 (mục 6) không có trường hợp block đầy đúng ở word cuối, nhưng RTL **PHẢI** xử lý đúng trường hợp này để khối dùng chung được cho mọi độ dài.
+
+### 4.1b. Nạp seed (D44)
+Khi `init = 1` và `seed = 1`: `A ← 0`, rồi word 0..7 = `seed_data`, word 8 = `seed_imm` (nb byte) với suffix của chế độ ở byte `nb`, word `R − 1` = `0x80000000`; `phase ← PERM`, `ret ← SQUEEZE`. Đây đúng là trạng thái sau khi hấp thụ và pad thông điệp 32 + nb byte (nằm gọn trong 1 block vì `R > 9` ở mọi chế độ dùng seed). `sq_valid` lên ở chu kỳ 13 tính từ chu kỳ `init` (12 chu kỳ hoán vị), so với 8 + 1 + 1 + 12 + 1 = 23 khi hấp thụ từng word và còn phải cộng thời gian của ba lệnh microcode.
 
 ### 4.2. Vắt (squeeze)
 Vắt qua đệm block (D41):
@@ -203,6 +209,7 @@ Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_rea
 | K4 | Sau `clr` hoặc `rst_n`, `A = 0`, `sqb = 0`, `sqn = 0`, `bg = 0` (cũng sau `init`) |
 | K5 | Không có nhánh phụ thuộc giá trị `A` hoặc `ab_data` |
 | K6 | `sq_two = 1` khi truyền thì `sqn ≥ 2` (D42) |
+| K7 | Nạp seed: `seed_nb` ∈ {1, 2}; `seed_nb = 1` thì `seed_imm[15:8] = 0` (D44) |
 
 ---
 
@@ -214,3 +221,4 @@ Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_rea
 | v0.3 | 2026-12-16 | OPT3.3, D41: đệm block vắt `sqb` 1344 bit, hoán vị nền trong `SQUEEZE`. Giao diện và chức năng không đổi; testbench thêm kiểm vắt nhiều block liền mạch khi nhịp đều và kiểm đệm bằng 0 sau reset/`clr` |
 | v0.4 | 2026-12-16 | OPT3.4, D42: cổng vắt 64 bit `sq_hi`, `sq_two_ok`, `sq_two` cho `sample_ntt`; assertion K6. Luồng 32 bit cũ không đổi |
 | v0.5 | 2026-12-16 | OPT3.5, D43: 2 vòng Keccak-f mỗi chu kỳ, hoán vị 12 chu kỳ; mọi bảng thời gian (mục 4, 5, 6) đổi 24 → 12. Giao diện và chức năng không đổi |
+| v0.6 | 2026-12-16 | OPT3.6, D44: nạp seed một chu kỳ (cổng `seed`, `seed_data`, `seed_imm`, `seed_nb`, mục 4.1b), assertion K7; testbench chạy thêm mỗi bài SHAKE 33/34 byte bằng nạp seed |

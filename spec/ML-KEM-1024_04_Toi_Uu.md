@@ -250,6 +250,26 @@ Keccak 2 vòng còn lợi thêm ở CBD (12 chu kỳ mỗi lệnh, khoảng 100 
 
 ---
 
+### 6.6. Kết quả khi làm trên RTL (OPT3, 2026-12-16)
+
+Đã làm đủ 6 bước của lộ trình 6.4. Ở mỗi bước, tổng WAIT của `BMS` đo bằng `+prof` trên RTL khớp đúng dự đoán của mô hình (sau khi chỉnh hai giả định ghi ở dưới).
+
+| Bước | `BMS` KeyGen (mô hình = RTL) | KeyGen trung bình | Quyết định |
+| :--- | ---: | ---: | :--- |
+| `m5` | 4 431,1 | 10 777 | |
+| 1. FIFO byte 12 B | 3 770,4 | 10 115 | D39 |
+| 2. Sampler 6 B/chu kỳ | 3 303,2 | 9 645 | D40 |
+| 3. Đệm block vắt | 2 607,0 | 8 944 | D41 |
+| 4. Vắt 64 bit + BMS 1 word/chu kỳ | 2 103,3 | 8 443 | D42 |
+| 5. Keccak 2 vòng/chu kỳ | 1 911,3 | 7 999 | D43 |
+| 6. Lệnh gộp `SEED` | 1 895,3 | 7 663 | D44 |
+
+Tổng: KeyGen −28,9 %, Encaps −27,4 %, Decaps −22,4 % so với `m5`. Phần bớt thực tế lớn hơn cột "bớt" ở 6.4 vì Keccak 2 vòng và `SEED` còn rút ngắn CBD (PRF), G, H, J, vốn nằm ngoài chuỗi sinh Â của mô hình.
+
+Hai chỗ mô hình phải chỉnh khi làm:
+- Bước 4: cách đọc lệch một word để tránh trùng bank (6.5) sai; đã đổi slot ê/t̂ của KeyGen sang parity 1 (D42). BMS ghi sớm hơn 1 chu kỳ so với giả định (`done` = word cuối + 8).
+- Bước 6: `SEED` xong ngay ở `EXEC` như `KINIT` (mô hình ban đầu cho chờ 1 chu kỳ như `KIMM`).
+
 ## 7. Nguồn
 
 Danh sách đầy đủ, số trích dẫn [13]–[22], xem `../ML-KEM/22119035_ref/report_week2/thesis_gate2_2026-10-10/report_src/refs.md`. Các tên chính:

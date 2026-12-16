@@ -118,9 +118,9 @@ module tb_pkg;
         check(ST_OP_BAD == 3'd3 && DST_CDST == 7, "status/dst");
         // ---- ROM microcode
         $readmemh("rtl/gen/mk_ucode_rom.hex", rom);
-        check(UCODE_LEN == 317, "UCODE_LEN");
+        check(UCODE_LEN == 219, "UCODE_LEN");                    // 317 truoc lenh gop SEED (D44)
         check(rom[ENTRY_KEYGEN] == 40'h1000000000, "KEYGEN: KINIT G");
-        check(rom[ENTRY_ENCAPS] == 40'h1000000001, "ENCAPS: KINIT H");
+        check(rom[ENTRY_ENCAPS] == 40'h1000040000, "ENCAPS: KINIT H");   // kmode o [19:18] (D44)
         check(rom[ENTRY_DECAPS][39:36] == OPC_MOVE, "DECAPS: MOVE");
         check(rom[UCODE_LEN - 1][39:36] == OPC_RET, "lenh cuoi RET");
         for (int i = 0; i < ROM_DEPTH; i++) begin

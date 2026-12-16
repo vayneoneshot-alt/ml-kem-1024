@@ -335,6 +335,13 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Lý do:** sau D42, sinh Â bị chặn bởi Keccak: đệm 42 word cạn sau 21 chu kỳ khi lấy 2 word/chu kỳ, phải chờ hoán vị nền 24 chu kỳ. Hai vòng/chu kỳ giấu hết thời gian hoán vị sau thời gian đọc đệm. Mô hình và RTL: `BMS` KeyGen 2 103,3 → 1 911,3. Hoán vị nhanh hơn còn rút ngắn CBD (PRF), G, H, J: KeyGen 8 443 → 7 999, đường lỗi `ek` 1 225 → 1 081.
 - **Hệ quả:** logic vòng tăng gấp đôi (bản thứ hai của θ, ρ, π, χ, ι) và đường tổ hợp dài gấp đôi trong `keccak`; đường găng và diện tích đo lại ở mốc sau OPT3.6. D7 chọn 1 vòng vì "đường ngắn nhất"; theo đo ở `m6`, đường găng nằm ở `poly_alu` (khoảng 3,2 ns) nên còn chỗ cho Keccak dài hơn. Thời gian vẫn chỉ phụ thuộc độ dài và nhịp (D23).
 
+### D44. Lệnh gộp `SEED` — `ĐÃ CHỌN` (2026-12-16, OPT3.6)
+- **Chọn:** `KINIT` có thêm cờ `seed` và các trường `reg`, `imm`, `nb`. Khi `seed = 1`, cùng xung `init` Keccak nạp thẳng trạng thái sau khi hấp thụ và pad `REG(reg) ‖ imm[0..nb−1]` (32 + nb byte, gọn trong 1 block), rồi hoán vị ngay chu kỳ sau. `regfile` có thêm cổng đọc rộng 256 bit. Mọi phiên PRF (CBD) và XOF (BMS) dùng lệnh này.
+- **Lý do:** mỗi phiên PRF/XOF trước đây tốn 3 lệnh (`KINIT`, `MOVE REG → KECCAK` 8 nhịp, `KIMM`), khoảng 2 + 10 + 4 chu kỳ trước khi Keccak bắt đầu hoán vị. Cả lõi có 24 phiên như vậy ở KeyGen, 25 ở Encaps/Decaps. Mô hình cho chuỗi sinh Â bớt 224 chu kỳ mỗi phép; tính cả PRF, RTL bớt 336 (KeyGen 7 999 → 7 663).
+- **Vì sao không thêm opcode:** 16 mã của trường `opc` 4 bit đã dùng hết. `SEED` về nghĩa là một dạng khởi tạo Keccak nên đặt vào `KINIT` là tự nhiên; `kmode` chuyển từ `[1:0]` sang `[19:18]` để `imm`, `nb` giữ cùng vị trí với `KIMM` (ctrl dùng chung mạch giải mã).
+- **Đã cân nhắc và bỏ: nạp trước (prefetch) seed của đa thức sau khi BMS đang chạy.** Mô hình cho lợi khoảng 135 chu kỳ, ít hơn `SEED`, mà cần ctrl chạy chồng lệnh.
+- **Hệ quả:** thêm mux 8:1 rộng 256 bit ở `regfile` và mạch tạo trạng thái seed ở `keccak` (hằng theo `kmode`, `nb`). Chương trình 317 → 219 lệnh. Assembler coi `SEED` là init + hấp thụ xong (MC5 giữ nguyên). Thời gian không phụ thuộc dữ liệu (D23).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -356,7 +363,7 @@ Phần này tôi suy ra từ việc kết hợp các lựa chọn trên; cần x
 > O2, O3, O7, O8, O10, O11 đã đóng từ trước: O2 → D27, O3 → D28, O7 → D31, O8 → D32, O10 → D34, O11 → D29 + D30.
 
 ### O1. Tập lệnh microcode — `ĐÃ CHỌN`
-16 opcode, lệnh 40 bit, ROM 512 × 40, chương trình 317 lệnh **trải phẳng** (không có lệnh lặp), `CALL`/`RET` 1 mức cho Encrypt dùng chung. Chi tiết: spec Ctrl/Mem/HostIF Phần C.
+16 opcode, lệnh 40 bit, ROM 512 × 40, chương trình 219 lệnh (317 trước D44) **trải phẳng** (không có lệnh lặp), `CALL`/`RET` 1 mức cho Encrypt dùng chung. Chi tiết: spec Ctrl/Mem/HostIF Phần C.
 - Encrypt sinh `e1[i]`, `e2` ngay trước khi dùng (khác thứ tự dòng của Alg. 14, kết quả giống từng bit).
 
 ### O4. Bản đồ bộ nhớ — `ĐÃ CHỌN`
@@ -438,3 +445,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Thêm D41 (đệm block vắt trong `keccak`, OPT3.3) |
 | 2026-12-16 | Thêm D42 (BMS 1 word/chu kỳ, vắt 64 bit, KeyGen đổi slot ê/t̂, OPT3.4) |
 | 2026-12-16 | Thêm D43 (Keccak 2 vòng/chu kỳ, OPT3.5), thay D7 |
+| 2026-12-16 | Thêm D44 (lệnh gộp `SEED`, OPT3.6) |

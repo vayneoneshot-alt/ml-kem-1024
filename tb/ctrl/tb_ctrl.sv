@@ -19,6 +19,8 @@ module tb_ctrl;
     logic        clr, ce_start, ce_done;
     logic        kc_init;
     logic [1:0]  kc_kmode;
+    logic        kc_seed;
+    logic [2:0]  kc_sreg;
     logic        mv_start, mv_klast, cdst, km_start;
     logic [2:0]  mv_src, mv_reg;
     logic [7:0]  mv_dst;
@@ -124,7 +126,9 @@ module tb_ctrl;
                 mv_codec = (o == 4'(OPC_MOVE)) && (ins[35:33] == 3'(SRC_CODEC) || ins[25 + DST_CODEC]);
                 checks++;
                 case (o)
-                    4'(OPC_KINIT): if (kc_kmode != ins[1:0]) fail($sformatf("%s pc=%0d: kmode", nm, pc));
+                    4'(OPC_KINIT): if (kc_kmode != ins[19:18] || kc_seed != ins[23]
+                                       || (ins[23] && (kc_sreg != ins[22:20] || km_imm != ins[15:0] || km_nb != ins[17:16])))
+                                       fail($sformatf("%s pc=%0d: KINIT/SEED", nm, pc));
                     4'(OPC_KIMM):  if (km_imm != ins[15:0] || km_nb != ins[17:16]) fail($sformatf("%s pc=%0d: KIMM", nm, pc));
                     4'(OPC_MOVE):  if (mv_src != ins[35:33] || mv_dst != ins[32:25] || mv_n != ins[24:18] || mv_reg != ins[17:15]
                                        || mv_klast != ins[6] || cdst != cd_q || cd_start != mv_codec

@@ -104,6 +104,9 @@ package mk_pkg;
     localparam int unsigned I_CHK      = 5;
     localparam int unsigned I_IMM_LO   = 0;   // [15:0]
     localparam int unsigned I_NB_LO    = 16;  // [17:16]
+    localparam int unsigned I_KM_LO    = 18;  // [19:18] kmode cua KINIT
+    localparam int unsigned I_KREG_LO  = 20;  // [22:20] thanh ghi seed cua KINIT (SEED, D44)
+    localparam int unsigned I_KSEED    = 23;  // KINIT seed = 1: lenh gop SEED (imm, nb o I_IMM_LO, I_NB_LO)
     localparam int unsigned I_D_LO     = 8;   // [11:8]  dst / slot (NTT, INTT)
     localparam int unsigned I_A_LO     = 4;   // [7:4]   f / a
     localparam int unsigned I_B_LO     = 0;   // [3:0]   g / b / slot (CBD)

@@ -10,6 +10,8 @@
 // dem rong va hoan vi nen xong thi nap block moi cung chu ky.
 // Vat 64 bit (D42): sq_hi = word thu hai cua dem, sq_two_ok = dem con >= 2 word; khoi nhan dat
 // sq_two cung lan truyen de lay ca hai word (sample_ntt), host_if va sample_cbd2 lay 1 word.
+// Nap seed (D44): init cung seed = 1 nap thang trang thai = seed_data (32 B) || seed_imm (nb byte)
+// || suffix, 0x80 o word R-1 (thong diep 32 + nb byte, 1 block), roi PERM ngay chu ky sau.
 // Thoi gian chi phu thuoc do dai va nhip valid/ready, khong phu thuoc du lieu (D23, K5).
 module mk_keccak
     import mk_pkg::*;
@@ -19,6 +21,10 @@ module mk_keccak
     input  logic        clr,
     input  logic        init,
     input  logic [1:0]  kmode,
+    input  logic        seed,
+    input  logic [255:0] seed_data,
+    input  logic [15:0] seed_imm,
+    input  logic [1:0]  seed_nb,
     // hap thu
     input  beat_t       ab_data,
     input  logic [2:0]  ab_nb,
@@ -60,6 +66,25 @@ module mk_keccak
             default:  rate_c = 6'd42;
         endcase
         suffix_c = kmode_q[1] ? 8'h1F : 8'h06;
+    end
+
+    // ------------------------------------------------------------ trang thai nap seed (D44)
+    logic [5:0]    rate_i;          // rate cua kmode dang init
+    logic [7:0]    suffix_i;
+    logic [1599:0] a_seed;
+    always_comb begin
+        case (kmode)
+            KM_G:        rate_i = 6'd18;
+            KM_H:        rate_i = 6'd34;
+            KM_SHAKE256: rate_i = 6'd34;
+            default:     rate_i = 6'd42;
+        endcase
+        suffix_i = kmode[1] ? 8'h1F : 8'h06;
+        a_seed = '0;
+        a_seed[255:0]   = seed_data;
+        a_seed[287:256] = (seed_nb == 2'd1) ? {16'd0, 8'(suffix_i), seed_imm[7:0]}
+                                            : {8'd0, 8'(suffix_i), seed_imm};
+        a_seed[32*(rate_i - 1'b1) +: 32] = 32'h8000_0000;
     end
 
     // ------------------------------------------------------------ mot vong Keccak-f (spec 4.3)
@@ -124,8 +149,10 @@ module mk_keccak
             phase_q <= PH_IDLE; ret_q <= PH_IDLE; pad_pend_q <= 1'b0; pad_w_q <= '0;
             sqb_q <= '0; sqn_q <= '0; bg_q <= 1'b0;
         end else if (init) begin
-            a_q <= '0; kmode_q <= kmode; pos_q <= '0; rnd_q <= '0;
-            phase_q <= PH_ABSORB; ret_q <= PH_IDLE; pad_pend_q <= 1'b0; pad_w_q <= '0;
+            a_q <= seed ? a_seed : '0; kmode_q <= kmode; pos_q <= '0; rnd_q <= '0;
+            if (seed) begin phase_q <= PH_PERM;   ret_q <= PH_SQUEEZE; end   // nap seed: hoan vi ngay
+            else      begin phase_q <= PH_ABSORB; ret_q <= PH_IDLE;    end
+            pad_pend_q <= 1'b0; pad_w_q <= '0;
             sqb_q <= '0; sqn_q <= '0; bg_q <= 1'b0;
         end else begin
             case (phase_q)
@@ -201,6 +228,8 @@ module mk_keccak
                 if (ab_nb < 3'd4 && (ab_data >> (8 * ab_nb)) != '0)
                     $fatal(1, "ASSERT K1: byte khong hop le khac 0 (%h, nb=%0d)", ab_data, ab_nb);
             end
+            if (init && seed && (seed_nb == 2'd0 || seed_nb == 2'd3 || (seed_nb == 2'd1 && seed_imm[15:8] != '0)))
+                $fatal(1, "ASSERT K7: seed nb = %0d, imm = %h", seed_nb, seed_imm);
             if (sq_fire2 && !sq_two_ok)
                 $fatal(1, "ASSERT K6: sq_two khi dem con < 2 word");
             if (ab_ready_d && !ab_ready && !ab_fire_d && !ctl_d)

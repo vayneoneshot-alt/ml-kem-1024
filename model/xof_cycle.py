@@ -15,7 +15,8 @@ Tham so (Cfg) cho phep thu cac phuong an:
   cpw     so chu ky moi word cua BaseMul (2 = RTL; 1 = 8 lan bf_unit)
   pre     nap truoc: ctrl chay tiep KINIT/seed/KIMM cua da thuc sau ngay khi sampler du 256
           he so (khong can Keccak nua); BMS sau van cho ALU va sampler ranh
-  fused   (khong phai RTL) lenh gop nap seed: rho||j||i va padding vao Keccak trong 1 chu ky
+  fused   lenh gop SEED (D44, OPT3.6): nap rho||j||i va padding vao Keccak o chu ky EXEC,
+          xong ngay nhu KINIT; hoan vi tu chu ky sau
 
 Kiem: voi Cfg() mac dinh, tong chu ky WAIT cua BMS phai khop so do +prof cua RTL.
 
@@ -272,8 +273,6 @@ def run(prog, cfg, groups=None):
             op = ins[0]
             if op in ("MOVEK", "KIMM"):
                 wait_ok = hif_done
-            elif op == "SEED":
-                wait_ok = True                          # 1 chu ky cho, nhu KIMM
             elif op == "BMS":
                 if cfg.pre:
                     wait_ok = (not sn.act) or sn.j >= 256      # Keccak khong con can
@@ -301,7 +300,7 @@ def run(prog, cfg, groups=None):
                 st = "FETCH"
         elif st == "EXEC":
             op = ins[0]
-            if op == "KINIT":
+            if op in ("KINIT", "SEED"):          # SEED (D44) xong ngay o EXEC nhu KINIT
                 pc, st = pc + 1, "FETCH"
             else:
                 st = "WAIT"

@@ -51,7 +51,7 @@ Cần duyệt vì đây là chỗ spec tự chọn, D1–D35 không quy định.
 
 | Lựa chọn | Phương án khác | Được / mất | Đề xuất |
 | :--- | :--- | :--- | :--- |
-| Microcode trải phẳng (ROM không có lệnh lặp, 317/512 lệnh) | Thêm lệnh lặp và thanh ghi chỉ số | Sequencer đơn giản, dễ kiểm, thời gian dễ phân tích; tốn ROM hơn, còn dư 195 lệnh | Giữ trải phẳng |
+| Microcode trải phẳng (ROM không có lệnh lặp, 219/512 lệnh) | Thêm lệnh lặp và thanh ghi chỉ số | Sequencer đơn giản, dễ kiểm, thời gian dễ phân tích; tốn ROM hơn, còn dư 195 lệnh | Giữ trải phẳng |
 | Encrypt sinh `e1[i]`, `e2` ngay trước khi dùng (khác thứ tự dòng của Alg. 14) | Sinh hết `y, e1, e2` trước | Tiết kiệm 4 slot; kết quả giống từng bit vì mỗi `PRF(r, N)` độc lập | Giữ |
 | `SUB V, V, ACCD` chạy 2 chu kỳ/word vì hai slot cùng parity | Đổi bản đồ slot hoặc tăng số slot | Mất 64 chu kỳ, một lần mỗi Decaps; cả 8 slot parity 0 đang bận | Chấp nhận |
 
@@ -194,7 +194,7 @@ Cơ sở: mô hình chu kỳ `model/xof_cycle.py` (khớp RTL `m5` từng chu k�
 | OPT3.3 | Đệm block vắt trong `keccak` (D41) | **Xong (2026-12-16).** `BMS` KeyGen 3 303,2 → 2 607,0 (đúng mô hình); KeyGen trung bình 8 944 |
 | OPT3.4 | Vắt 64 bit tới `sample_ntt` + BaseMul `BMS` 1 chu kỳ/word (8 làn) (D42) | **Xong (2026-12-16).** `BMS` KeyGen 2 607,0 → 2 103,3 (đúng mô hình); KeyGen trung bình 8 443. KeyGen đổi slot ê/t̂ sang parity 1 (đã duyệt) |
 | OPT3.5 | Keccak 2 vòng/chu kỳ (D43) | **Xong (2026-12-16).** `BMS` KeyGen 2 103,3 → 1 911,3 (đúng mô hình); KeyGen trung bình 7 999; đường lỗi `ek` 1 081, `dk` 2 065 |
-| OPT3.6 | Lệnh gộp `SEED` | Chưa |
+| OPT3.6 | Lệnh gộp `SEED` (D44) | **Xong (2026-12-16).** `BMS` KeyGen 1 911,3 → 1 895,3 (đúng mô hình); chuỗi sinh Â bớt 224 chu kỳ/phép, cả PRF: KeyGen trung bình 7 999 → 7 663; chương trình 317 → 219 lệnh |
 
 ### P6 — Đóng gói và báo cáo
 

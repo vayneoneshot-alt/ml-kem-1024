@@ -505,7 +505,7 @@ Mọi kiểm thử **PHẢI** lấy vector từ `vectors/` và gọi theo tên b
 | Sampler | `ML-KEM-1024_Spec_Sampler.md` | `sample_cbd2`, `sample_ntt` | CBD η = 2 (2 chu kỳ/word vào), rejection sampling 3 byte/chu kỳ, luồng word 48 bit tới ALU | — |
 | NTT/ALU | `ML-KEM-1024_Spec_NTT_ALU.md` | `poly_alu` (`bf_unit` ×4, ROM zeta) | Lịch 4 làn trên 2 bank, Barrett, BaseMul Karatsuba 2 chu kỳ/word, γ lấy từ ROM zeta | O6, O12 |
 | Codec | `ML-KEM-1024_Spec_Codec.md` | `codec` | 8 lệnh mã hóa/giải mã, bộ đệm bit LSB-first, Compress bằng nhân hằng, modulus check | O12 |
-| Bộ nhớ + Host interface + Microcode | `ML-KEM-1024_Spec_Ctrl_Mem_HostIF.md` | `poly_mem`, `c_buf`, `clear_eng`, `host_if`, `regfile`, `ctrl` | Bank và cổng logic, bản đồ slot, `c_buf` + so sánh, cơ chế xóa, byte mover, tập lệnh 16 opcode, chương trình 317 lệnh | O1, O4, O5 |
+| Bộ nhớ + Host interface + Microcode | `ML-KEM-1024_Spec_Ctrl_Mem_HostIF.md` | `poly_mem`, `c_buf`, `clear_eng`, `host_if`, `regfile`, `ctrl` | Bank và cổng logic, bản đồ slot, `c_buf` + so sánh, cơ chế xóa, byte mover, tập lệnh 16 opcode, chương trình 219 lệnh | O1, O4, O5 |
 
 - Ba phần Bộ nhớ, Host interface, Microcode được viết chung một spec theo yêu cầu (chúng phụ thuộc chặt vào nhau).
 - **Không viết spec Kiểm chứng riêng.** Chiến lược kiểm chứng ở mục 10; các assertion nằm trong từng spec khối.

@@ -143,8 +143,11 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | OPT3.3: đệm block vắt (D41) | 8 934–8 969 (8 944) | 9 609–9 644 (9 620) | 12 806–12 841 (12 816) | 2 607,0 / 2 607,0 |
 | OPT3.4: vắt 64 bit + BMS 1 word/chu kỳ (D42) | 8 406–8 482 (8 443) | 9 081–9 157 (9 118) | 12 278–12 354 (12 314) | 2 103,3 / 2 103,3 |
 | OPT3.5: Keccak 2 vòng/chu kỳ (D43) | 7 962–8 038 (7 999) | 8 625–8 701 (8 662) | 11 678–11 754 (11 714) | 1 911,3 / 1 911,3 |
+| OPT3.6: lệnh gộp `SEED` (D44) | 7 626–7 702 (7 663) | 8 275–8 351 (8 312) | 11 328–11 404 (11 364) | 1 895,3 / 1 895,3 |
 
-Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; từ OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`), 2 (`op`).
+Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; từ OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`), 2 (`op`); OPT3.6 không đổi các đường này.
+
+Tổng OPT3 (từ `m5`): KeyGen 10 777 → 7 663 (−28,9 %), Encaps 11 453 → 8 312 (−27,4 %), Decaps 14 649 → 11 364 (−22,4 %). Mỗi bước, số `BMS` đo trên RTL khớp đúng dự đoán của mô hình.
 
 ### 3.3. Chia theo loại lệnh microcode ở mốc `m5` (bộ `basic`, trung bình mỗi bài)
 

@@ -27,6 +27,11 @@ def KINIT(mode):
     return Instr("KINIT", kmode=KMODE[mode])
 
 
+def KSEED(mode, reg, imm, nb):
+    """Lenh gop SEED (D44): KINIT mode + nap REG(reg) 32 B + imm (nb byte) lam word cuoi."""
+    return Instr("KINIT", kmode=KMODE[mode], seed=1, reg=REG[reg], imm=imm, nb=nb)
+
+
 def KIMM(imm, nb):
     return Instr("KIMM", imm=imm, nb=nb)
 
@@ -89,9 +94,6 @@ def build():
     def emit(*ins):
         prog.extend(ins)
 
-    def seed(reg, imm, nb):                  # SEED(reg, imm, nb)
-        emit(MOVE("REG", ["KECCAK"], 8, reg), KIMM(imm, nb))
-
     # ---- KeyGen (C.5.1)
     label("KEYGEN")
     emit(KINIT("G"),
@@ -101,15 +103,13 @@ def build():
          MOVE("KECCAK", ["REG"], 8, "rho"),
          MOVE("KECCAK", ["REG"], 8, "sigma"))
     for N in range(8):
-        emit(KINIT("PRF"))
-        seed("sigma", N, 1)
+        emit(KSEED("PRF", "sigma", N, 1))
         emit(CBD(S[N] if N < 4 else TK[N - 4]))
     for s in S + TK:
         emit(NTT(s))
     for i in range(4):
         for j in range(4):
-            emit(KINIT("XOF"))
-            seed("rho", j | (i << 8), 2)                       # rho || j || i -> A^[i][j]
+            emit(KSEED("XOF", "rho", j | (i << 8), 2))         # rho || j || i -> A^[i][j]
             emit(BMS(TK[i], S[j], 1))
     emit(KINIT("H"))
     for i in range(4):
@@ -182,18 +182,15 @@ def build():
     # ---- K-PKE.Encrypt dung chung (C.5.5)
     label("ENC")
     for N in range(4):
-        emit(KINIT("PRF"))
-        seed("r", N, 1)
+        emit(KSEED("PRF", "r", N, 1))
         emit(CBD(Y[N]))
     for j in range(4):
         emit(NTT(Y[j]))
     for i in range(4):
-        emit(KINIT("PRF"))
-        seed("r", 4 + i, 1)
+        emit(KSEED("PRF", "r", 4 + i, 1))
         emit(CBD(E))                                           # e1[i]
         for j in range(4):
-            emit(KINIT("XOF"))
-            seed("rho", i | (j << 8), 2)                       # rho || i || j -> A^[j][i]
+            emit(KSEED("XOF", "rho", i | (j << 8), 2))         # rho || i || j -> A^[j][i]
             emit(BMS(ACC, Y[j], j > 0))
         emit(INTT(ACC),
              ADD(ACC, ACC, E),                                  # u[i]
@@ -201,9 +198,8 @@ def build():
     for j in range(4):
         emit(BMM(ACC, T[j], Y[j], j > 0))
     emit(INTT(ACC),
-         KINIT("PRF"))
-    seed("r", 8, 1)
-    emit(CBD(E),                                               # e2
+         KSEED("PRF", "r", 8, 1),
+         CBD(E),                                               # e2
          ADD(ACC, ACC, E),
          MOVE("REG", ["CODEC"], 8, "m", cop="DD1", slot=E),     # mu
          ADD(ACC, ACC, E),                                      # v
