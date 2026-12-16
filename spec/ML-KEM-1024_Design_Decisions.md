@@ -308,6 +308,11 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Không chọn:** `L_MM = 1` (thanh ghi sau `a·b` để lại hai phép nhân phía sau, chia không đều); `L_MM = 0` (cả chuỗi Barrett cộng đọc RAM trong một chu kỳ).
 - **Hệ quả:** `L_BF = 4`; NTT 245, NTT⁻¹ 312 chu kỳ; `L_BMW = 8` (BMM 135 chu kỳ). Đo lại clock thực ở P5.
 
+### D39. FIFO byte của `sample_ntt` 12 byte — `ĐÃ CHỌN` (2026-12-16, OPT3.1)
+- **Chọn:** `BB` 12 byte (`BB_N` trong `mk_sample_ntt`), nhận 4 byte khi `bcnt ≤ 8`.
+- **Lý do:** với 8 byte và `bcnt ≤ 4`, số byte trong FIFO đi theo vòng 4 → 5 → 2 → 6 → 3, nên cứ 5 chu kỳ có 1 chu kỳ chỉ còn 2 byte, không tách được: sampler chạy 2,4 byte/chu kỳ thay vì 3. Mô hình `model/xof_cycle.py` dự đoán và RTL đo đúng: `BMS` trung bình bộ `basic` 4 431,1 → 3 770,4 (KeyGen), bớt khoảng 661 chu kỳ mỗi phép. Giá: 32 flip-flop.
+- **Hệ quả:** sampler có thể đọc thừa tối đa 2 word XOF (trước là 1); phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`, microcode `KINIT` cho phiên sau. Thời gian vẫn chỉ phụ thuộc ρ (công khai).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -406,3 +411,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-04 | Thêm D36 (tổ chức bộ vector) |
 | 2026-12-04 | Thêm D37 (Decaps với `ek` trong `dk` có hệ số ≥ q: theo FIPS 203) |
 | 2026-12-04 | Thêm D38 (`L_MM = 2`) |
+| 2026-12-16 | Thêm D39 (FIFO byte `sample_ntt` 12 byte, OPT3.1) |

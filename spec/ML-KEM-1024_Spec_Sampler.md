@@ -110,21 +110,21 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 
 ### 3.3. Vi kiến trúc
 ```text
- in_data (4 B) ──► byte buffer BB (8 byte, FIFO) ──► tách 3 byte ──► 2 ứng viên ──► so < q
+ in_data (4 B) ──► byte buffer BB (12 byte, FIFO) ──► tách 3 byte ──► 2 ứng viên ──► so < q
                                                                     │
                        so_data (48 bit) ◄── gom 4 ◄── FIFO hệ số CF (8 × 12 bit) ◄┘
 ```
 
 | Thành phần | Mô tả |
 | :--- | :--- |
-| `BB` | FIFO byte độ sâu 8, bộ đếm `bcnt` (0..8). Byte cũ nhất ra trước |
+| `BB` | FIFO byte độ sâu 12 (D39), bộ đếm `bcnt` (0..12). Byte cũ nhất ra trước |
 | Tách | Mỗi chu kỳ, nếu `bcnt ≥ 3` và `cfcnt ≤ 6`: lấy 3 byte cũ nhất, tính `d1`, `d2`, đẩy 0, 1 hoặc 2 hệ số vào `CF` |
 | `CF` | FIFO hệ số độ sâu 8, bộ đếm `cfcnt` (0..8), nhận tối đa 2 hệ số/chu kỳ |
 | Gom | Khi `cfcnt ≥ 4`: `so_valid = 1`, `so_data` = 4 hệ số cũ nhất (cũ nhất ở `c0`); truyền xong thì lấy 4 hệ số ra |
 | `jcnt` | Số hệ số đã nhận (0..256). Khi đạt 256, ngừng tách |
 | `wcnt` | Số word đã xuất (0..64) |
 
-**Điều kiện nhận word vào:** `in_ready = active && (jcnt < 256) && (bcnt ≤ 4)`. Một chu kỳ có thể vừa nhận 4 byte vừa tách 3 byte.
+**Điều kiện nhận word vào:** `in_ready = active && (jcnt < 256) && (bcnt ≤ 8)` (D39; bản đầu dùng 8 byte và `bcnt ≤ 4`, làm sampler đói 1 trong 5 chu kỳ). Một chu kỳ có thể vừa nhận 4 byte vừa tách 3 byte.
 
 **Kết thúc:** khi `wcnt = 64`, phát `done`, xóa `BB` và `CF` (bỏ byte thừa), về rảnh. Keccak vẫn ở `SQUEEZE`; microcode `init` Keccak cho phiên kế tiếp.
 
@@ -137,7 +137,7 @@ $$d_1 = C_0 + 256\cdot(C_1 \bmod 16), \qquad d_2 = \lfloor C_1 / 16 \rfloor + 16
 
 Tốc độ thực tế bị chặn bởi `poly_alu` (BaseMul 2 chu kỳ/word, spec NTT/ALU) và Keccak (24 chu kỳ/permutation mỗi 42 word).
 
-**RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 64 bit, `CF` 96 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **1 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 187..905 chu kỳ tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
+**RTL (P2.6):** `rtl/sample_ntt/mk_sample_ntt.sv`. `BB` là thanh ghi 96 bit, `CF` 96 bit, phần tử cũ nhất ở bit thấp; mỗi chu kỳ bỏ phần đã lấy ra (dịch phải) rồi ghép phần mới vào sau phần còn lại. `done = 1` **cùng chu kỳ** truyền word 63, rồi xóa `BB`, `CF` và các bộ đếm. Kiểm khối: sampler đọc thừa tối đa **2 word** so với số word Alg. 7 cần (phần thừa bị bỏ, Keccak vẫn ở `SQUEEZE`); khi nguồn và đích không chặn, một đa thức mất 150..769 chu kỳ (bản 8 byte: 187..905) tùy tỉ lệ từ chối (luồng ngẫu nhiên đều cho mức thấp, luồng lệch nhiều byte lớn cho mức cao).
 
 ---
 

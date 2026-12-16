@@ -40,9 +40,9 @@ Số chu kỳ khi luồng không ngắt quãng (đo trên Verilator, chi tiết 
 
 | Phép | Chu kỳ |
 | :--- | :--- |
-| KeyGen | 10 702 – 10 875 |
-| Encaps | 11 377 – 11 554 |
-| Decaps | 14 574 – 14 751 |
+| KeyGen | 10 055 – 10 197 |
+| Encaps | 10 730 – 10 879 |
+| Decaps | 13 927 – 14 075 |
 
 Tổng hợp cả lõi với thư viện cell FreePDK45 / Nangate45 (góc typical 1,1 V, 25 °C), Yosys và OpenSTA:
 

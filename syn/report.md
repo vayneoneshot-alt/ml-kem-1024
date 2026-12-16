@@ -98,7 +98,7 @@ Nangate45 không có SRAM nên RAM thành flip-flop; trên chip thật ba RAM s�
 
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
-Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 735 bài).
+Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
 
 | Op | Trường hợp | Số bài | Nhỏ nhất | Lớn nhất | Trung bình |
 | :--- | :--- | ---: | ---: | ---: | ---: |
@@ -111,7 +111,20 @@ Nangate45 không có SRAM nên RAM thành flip-flop; trên chip thật ba RAM s�
 
 Số chu kỳ chỉ dao động theo `SampleNTT` (từ chối mẫu, phụ thuộc ρ công khai, S6). Với cùng một khóa, Decaps có cùng số chu kỳ dù `c` đúng hay sai (S5, P4.2). Luồng ngắt quãng làm số chu kỳ tăng theo host (S6).
 
-### 3.1. Chia theo loại lệnh microcode (bộ `basic`, trung bình mỗi bài)
+Bảng trên là RTL ở mốc `m5`. Các bước tối ưu chuỗi sinh Â (OPT3, plan) đo lại ở mục 3.2.
+
+### 3.2. Theo từng bước OPT3 (tối ưu chuỗi sinh Â)
+
+Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.py` cho trung bình WAIT của `BMS` trên bộ `basic` (KeyGen), so với `+prof` của RTL.
+
+| Bước | KeyGen | Encaps (`ek` hợp lệ) | Decaps (`dk` hợp lệ) | `BMS` KeyGen: mô hình / RTL |
+| :--- | :--- | :--- | :--- | :--- |
+| `m5` | 10 702–10 875 (10 777) | 11 377–11 554 (11 453) | 14 574–14 751 (14 649) | 4 431,1 / 4 431,1 |
+| OPT3.1: FIFO byte 12 B (D39) | 10 055–10 197 (10 115) | 10 730–10 879 (10 791) | 13 927–14 075 (13 987) | 3 770,4 / 3 770,4 |
+
+Đường lỗi không đổi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`).
+
+### 3.3. Chia theo loại lệnh microcode ở mốc `m5` (bộ `basic`, trung bình mỗi bài)
 
 Đo bằng `+prof` trong `tb_mlkem_top`: mỗi chu kỳ `busy` được gán cho lệnh `ctrl` đang chờ, hoặc cho `FETCH`/`EXEC`. "MOVE có HOST" là `MOVE` có nguồn hoặc đích là host (nhận/xuất dữ liệu, kể cả mã hóa/giải mã qua `codec`).
 

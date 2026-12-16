@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.17 (bản nháp) |
-| Ngày | 2026-12-05 |
+| Phiên bản | v0.18 (bản nháp) |
+| Ngày | 2026-12-16 |
 | Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D38) |
 | Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp (Yosys; số chính thức với Nangate45) (D5, D25) |
 
@@ -172,7 +172,7 @@ Mỗi khối theo cùng quy trình: **RTL → lint sạch → testbench khối s
 | :--- | :--- | :--- | :---: |
 | P5.1 | **Xong (2026-12-04).** sv2v → Verilog; chạy lại bộ vector ACVP trên bản sv2v | Bản sv2v trên Verilator: `basic` 90/90 (kèm S5) và 7/7 lỗi cố ý, `fault` 101/101, `random` 300/300, `edge` 1 741/1 741, `basic` ngắt quãng + reset giữa chừng 60/60; kiểm S4/S7 sau `done` đều đạt | S |
 | P5.2 | **Xong (2026-12-04), làm lại với Nangate45 (2026-12-05).** Tổng hợp: diện tích, flip-flop, bộ nhớ suy ra, đường tới hạn | `syn/report.md` mục 2: diện tích tổng 619 250 µm², logic không kể RAM 98 725 µm² (123,7 kGE), 67 044 flip-flop (61 824 là RAM), không latch, không vòng tổ hợp; đường tới hạn 3,217 ns ở `poly_alu` (đọc RAM → butterfly → bộ nhân) | S |
-| P5.3 | **Xong (2026-12-04).** Ghi số chu kỳ mỗi op (KeyGen, Encaps, Decaps) từ mô phỏng làm mốc cho tối ưu sau (D25) | `syn/report.md` mục 3 (2 735 bài, luồng liền): KeyGen 10 702–10 875 (trung bình 10 777), Encaps 11 377–11 554 (trung bình 11 453), Decaps 14 574–14 751 (trung bình 14 649); đường lỗi 1 225 (`ek`), 2 353 (`dk`), 2 (`op`). Chia theo lệnh (`+prof`): `BMS` 30–41 %, `MOVE` có host 14–24 %, `NTT`/`INTT` 18–26 % | S |
+| P5.3 | **Xong (2026-12-04).** Ghi số chu kỳ mỗi op (KeyGen, Encaps, Decaps) từ mô phỏng làm mốc cho tối ưu sau (D25) | `syn/report.md` mục 3 (2 148 bài, luồng liền): KeyGen 10 702–10 875 (trung bình 10 777), Encaps 11 377–11 554 (trung bình 11 453), Decaps 14 574–14 751 (trung bình 14 649); đường lỗi 1 225 (`ek`), 2 353 (`dk`), 2 (`op`). Chia theo lệnh (`+prof`): `BMS` 30–41 %, `MOVE` có host 14–24 %, `NTT`/`INTT` 18–26 % | S |
 
 ### Tồn đọng tối ưu (làm sau, theo D25)
 
@@ -182,6 +182,19 @@ Mỗi khối theo cùng quy trình: **RTL → lint sạch → testbench khối s
 | :--- | :--- | :--- | :--- | :--- |
 | OPT1 | `codec`: nâng `BUF` 80 → 128 bit (có thể tới 160, chốt bằng đo) **và** chèn một tầng thanh ghi sau Compress ở chiều mã hóa. Hai việc làm cùng nhau | `ENC12`/`CE11` mất 193/201 chu kỳ, chậm gần gấp đôi tốc độ nhịp ra. Compress tổ hợp sau dữ liệu đọc RAM là đường dài trong `codec`; đường tới hạn của cả core lại ở `poly_alu` (P5.2), nên OPT1 một mình không nâng tần số tối đa | Chỉ trong `codec`; giao diện, microcode, các khối khác không đổi. Ước tính `ENC12`/`CE11` còn khoảng 100/90 chu kỳ, độ sâu ≤ 40, thêm vài nghìn cell. Nếu chỉ chèn tầng thanh ghi mà giữ 80 bit thì chậm hơn hiện nay | Codec 5.4 (phân tích) |
 | OPT2 (đề xuất, chưa duyệt) | `poly_alu`: thêm một tầng thanh ghi giữa dữ liệu đọc RAM và bộ nhân của `bf_unit` | Đường tới hạn của cả core (3,217 ns với Nangate45) là đọc bank `poly_mem` → mux `r0_data` → trừ `b − a` của GS → nhân 12 × 12 → `mmul.x1` | Đổi độ trễ butterfly `L`: phải sửa lịch NTT/ALU (D26), `alu_cycle.py`, công thức chu kỳ và assertion thời gian; số chu kỳ mỗi op tăng nhẹ | `syn/report.md` mục 2.4 |
+
+### OPT3 — Tối ưu chuỗi sinh Â (2026-12-16)
+
+Cơ sở: mô hình chu kỳ `model/xof_cycle.py` (khớp RTL `m5` từng chu kỳ trên `smoke`, `basic`) và lộ trình ở `spec/ML-KEM-1024_04_Toi_Uu.md` mục 6.4. Làm tuần tự; sau mỗi bước: so mô hình với RTL, Verilator (khối `--neg`, core `--neg`, 6 bộ, `+rand`, `+s5`, `+rst_test`), cập nhật spec, decisions, `syn/report.md` mục 3.2, README; commit. Mốc tổng hợp (Icarus, sv2v, Nangate45) sau OPT3.3 và OPT3.6.
+
+| ID | Việc | Trạng thái |
+| :--- | :--- | :--- |
+| OPT3.1 | FIFO byte `sample_ntt` 12 byte (D39) | **Xong (2026-12-16).** `BMS` KeyGen 4 431,1 → 3 770,4 (đúng mô hình); KeyGen trung bình 10 777 → 10 115 |
+| OPT3.2 | `sample_ntt` tách 6 byte/chu kỳ | Chưa |
+| OPT3.3 | Đệm block vắt trong `keccak` | Chưa |
+| OPT3.4 | Vắt 64 bit tới `sample_ntt` + BaseMul `BMS` 1 chu kỳ/word (8 làn) | Chưa |
+| OPT3.5 | Keccak 2 vòng/chu kỳ | Chưa |
+| OPT3.6 | Lệnh gộp `SEED` | Chưa |
 
 ### P6 — Đóng gói và báo cáo
 
@@ -269,3 +282,4 @@ Mỗi mốc kết thúc bằng một commit có tag (`m0` … `m6`) và cập nh
 | v0.15 | 2026-12-04 | P4.1–P4.4, P4.6 xong; P4.5 không chạy theo quyết định người dùng |
 | v0.16 | 2026-12-04 | P5 xong (`syn/report.md`), đạt mốc M5 (tag `m5`, trừ P4.5); đính chính đường dài nhất (ở `poly_alu`, không ở `codec`); thêm đề xuất OPT2 |
 | v0.17 | 2026-12-05 | Số tổng hợp chính thức chuyển sang FreePDK45 / Nangate45 (`scripts/run_synpdk.sh`), thay số Yosys generic |
+| v0.18 | 2026-12-16 | Thêm OPT3 (tối ưu chuỗi sinh Â, 6 bước); OPT3.1 xong. Sửa số bài ở P5.3 (2 148, không phải 2 735) |

@@ -1,5 +1,5 @@
 // sample_ntt (spec Sampler muc 3): SampleNTT (FIPS 203 Alg. 7), khong gioi han so vong (D28).
-// Luong XOF 32 bit -> FIFO byte BB (8 byte) -> tach 3 byte/chu ky -> 2 ung vien d1, d2 < q
+// Luong XOF 32 bit -> FIFO byte BB (BB_N = 12 byte) -> tach 3 byte/chu ky -> 2 ung vien d1, d2 < q
 // -> FIFO he so CF (8 he so) -> gom 4 he so thanh word 48 bit cho poly_alu (so_*).
 // Byte / he so cu nhat o bit thap. done = 1 cung chu ky truyen word 63; khi do xoa BB, CF,
 // bo dem (bo byte thua), ve ranh. Thoi gian phu thuoc rho (cong khai, Spec_Top S6).
@@ -20,9 +20,11 @@ module mk_sample_ntt
     output logic   so_valid,
     input  logic   so_ready
 );
+    localparam int BB_N = 12;    // dung luong FIFO byte; nhan 4 byte khi bcnt <= BB_N - 4 (D39)
+
     logic        act_q;
-    logic [63:0] bb_q;           // FIFO byte
-    logic [3:0]  bcnt_q;         // 0..8
+    logic [8*BB_N-1:0] bb_q;     // FIFO byte
+    logic [3:0]  bcnt_q;         // 0..BB_N
     logic [95:0] cf_q;           // FIFO he so
     logic [3:0]  cfcnt_q;        // 0..8
     logic [8:0]  jcnt_q;         // he so da nhan, 0..256
@@ -40,7 +42,7 @@ module mk_sample_ntt
 
     // ------------------------------------------------------------ bat tay
     logic in_fire, so_fire;
-    assign in_ready = act_q && !full_j && (bcnt_q <= 4'd4);
+    assign in_ready = act_q && !full_j && (bcnt_q <= 4'(BB_N - 4));
     assign in_fire  = in_valid && in_ready;
     assign so_valid = act_q && (cfcnt_q >= 4'd4);
     assign so_data  = cf_q[47:0];
@@ -48,7 +50,7 @@ module mk_sample_ntt
     assign done     = so_fire && (wcnt_q == 6'd63);
 
     // ------------------------------------------------------------ trang thai ke tiep
-    logic [63:0] bb_n;
+    logic [8*BB_N-1:0] bb_n;
     logic [3:0]  bcnt_n;
     logic [95:0] cf_n;
     logic [3:0]  cfcnt_n;
@@ -57,7 +59,7 @@ module mk_sample_ntt
         bb_n   = ext ? (bb_q >> 24) : bb_q;
         bcnt_n = ext ? bcnt_q - 4'd3 : bcnt_q;
         if (in_fire) begin
-            bb_n   = bb_n | (64'(in_data) << (8 * bcnt_n[2:0]));
+            bb_n   = bb_n | ((8*BB_N)'(in_data) << (8 * bcnt_n));
             bcnt_n = bcnt_n + 4'd4;
         end
         // CF: lay 4 he so cu nhat neu truyen, roi day 0..2 he so moi
@@ -101,7 +103,7 @@ module mk_sample_ntt
             in_ready_d <= 1'b0; in_fire_d <= 1'b0;
         end else begin
             if (start && act_q) $fatal(1, "ASSERT sample_ntt: start khi dang chay");
-            if (act_q && (bcnt_q > 4'd8 || cfcnt_q > 4'd8 || jcnt_q > 9'd256))
+            if (act_q && (bcnt_q > 4'(BB_N) || cfcnt_q > 4'd8 || jcnt_q > 9'd256))
                 $fatal(1, "ASSERT SM2: tran bcnt=%0d cfcnt=%0d jcnt=%0d", bcnt_q, cfcnt_q, jcnt_q);
             if (so_valid && (cf_q[11:0] >= 12'(Q) || cf_q[23:12] >= 12'(Q)
                              || cf_q[35:24] >= 12'(Q) || cf_q[47:36] >= 12'(Q)))
