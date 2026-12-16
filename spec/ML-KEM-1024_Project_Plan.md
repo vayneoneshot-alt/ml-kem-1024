@@ -194,7 +194,7 @@ Cơ sở: mô hình chu kỳ `model/xof_cycle.py` (khớp RTL `m5` từng chu k�
 | OPT3.3 | Đệm block vắt trong `keccak` (D41) | **Xong (2026-12-16).** `BMS` KeyGen 3 303,2 → 2 607,0 (đúng mô hình); KeyGen trung bình 8 944 |
 | OPT3.4 | Vắt 64 bit tới `sample_ntt` + BaseMul `BMS` 1 chu kỳ/word (8 làn) (D42) | **Xong (2026-12-16).** `BMS` KeyGen 2 607,0 → 2 103,3 (đúng mô hình); KeyGen trung bình 8 443. KeyGen đổi slot ê/t̂ sang parity 1 (đã duyệt) |
 | OPT3.5 | Keccak 2 vòng/chu kỳ (D43) | **Đã làm rồi bỏ (2026-12-16)**, quay lại 1 vòng vì diện tích; số dưới đây là lúc còn 2 vòng. `BMS` KeyGen 2 103,3 → 1 911,3 (đúng mô hình); KeyGen trung bình 7 999; đường lỗi `ek` 1 081, `dk` 2 065 |
-| OPT3.6 | Lệnh gộp `SEED` (D44) | **Xong (2026-12-16).** `BMS` KeyGen 1 911,3 → 1 895,3 (đúng mô hình); chuỗi sinh Â bớt 224 chu kỳ/phép, cả PRF: KeyGen trung bình 7 999 → 7 663; chương trình 317 → 219 lệnh. Sau khi bỏ OPT3.5 (Keccak 1 vòng): `BMS` KeyGen 2 087,3; KeyGen trung bình 8 107 |
+| OPT3.6 | Lệnh gộp `SEED` (D44) | **Xong (2026-12-16).** `BMS` KeyGen 1 911,3 → 1 895,3 (đúng mô hình); chuỗi sinh Â bớt 224 chu kỳ/phép, cả PRF: KeyGen trung bình 7 999 → 7 663; chương trình 317 → 219 lệnh. Sau khi bỏ OPT3.5 (Keccak 1 vòng): `BMS` KeyGen 2 087,3; KeyGen trung bình 8 107; tổng hợp: logic 139 699 µm² (+41,5 % so với `m5`), 3,306 ns (`syn/report.md` mục 2.6) |
 
 ### P6 — Đóng gói và báo cáo
 

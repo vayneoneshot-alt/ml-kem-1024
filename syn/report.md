@@ -114,6 +114,44 @@ Cùng lệnh, 2026-12-16. Mục 2.1–2.4 là mốc `m5`; bảng dưới so hai 
 
 Kiểm ở mốc: Icarus và sv2v (Verilator, Icarus) cho `sample_ntt`, `keccak`; core sau sv2v bộ `basic` có `+s5=3`; core trên Icarus bộ `basic` (`+stride=6`). Tất cả đạt.
 
+### 2.6. Bản cuối sau OPT3 (Keccak 1 vòng), so với `m5` và `m6`
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-16 15:31, commit `e9c8629`. Cột "2 vòng" là lần tổng hợp trước đó, khi OPT3.5 (Keccak 2 vòng, D43) còn trong RTL; bản này đã bị bỏ.
+
+| Chỉ số | `m5` | `m6` (sau OPT3.3) | 2 vòng (OPT3.1–3.6) | **Bản cuối** | Cuối so với `m5` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Diện tích logic (µm²) | 98 725 | 113 945 | 162 461 | **139 699** (175,1 kGE) | +40 974 (+41,5 %) |
+| Diện tích tổng (µm²) | 619 250 | 634 391 | 682 381 | **660 198** (827,3 kGE) | +40 948 (+6,6 %) |
+| Flip-flop | 67 044 | 68 475 | 68 897 | **68 890** | +1 846 |
+| Số cell (netlist phẳng) | 443 510 | 460 218 | 485 380 | **480 927** | +37 417 |
+| Chu kỳ nhỏ nhất ước tính | 3,217 ns | 3,203 ns | 3,173 ns | **3,306 ns** (302,5 MHz) | +0,089 ns (+2,8 %) |
+| `check`, latch | 0, 0 | 0, 0 | 0, 0 | 0, 0 | |
+
+Diện tích logic theo khối (µm²):
+
+| Khối | `m5` | `m6` | 2 vòng | **Bản cuối** | Cuối − `m5` | Nguồn tăng |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| `keccak` | 38 843 | 52 026 | 82 714 | **59 859** | +21 016 | D41 đệm vắt (+13 183); D42 vắt 64 bit và D44 nạp seed (+7 832, chưa tách riêng được) |
+| `poly_alu` (gồm 8 `bf_unit`) | 21 215 | — | 35 499 | **35 070** | +13 855 | D42: thêm 4 làn `bf_unit` cho `BMS` |
+| `regfile` | 21 269 | — | 24 257 | **24 633** | +3 364 | D44: cổng đọc 256 bit |
+| `sample_ntt` | 2 412 | 4 606 | 5 238 | **5 234** | +2 822 | D39, D40, D42 |
+| `codec` | 10 624 | 10 752 | 10 563 | **10 706** | +82 | |
+| `ctrl` | 1 377 | 1 387 | 1 279 | **1 283** | −94 | ROM hẹp lại còn 38 bit |
+| Các khối còn lại (`host_if`, `poly_mem`, `c_buf`, `sample_cbd2`, top, `clear_eng`) | 2 985 | — | 2 911 | **2 914** | −71 | |
+
+**Chi phí thật của Keccak 2 vòng (D43):** `keccak` 82 714 → 59 859 µm² khi bỏ, tức **22 856 µm²** (+38 %). Con số "khoảng 30 000" ghi trong D43 và trong thông điệp commit `e9c8629` là ước tính cao hơn thực tế khoảng 7 000; số đo này thay thế nó. Đường găng cũng không xấu đi nhờ 2 vòng (3,173 ns so với 3,306 ns). Bỏ 2 vòng vẫn đúng ở mức "diện tích logic": đổi lại KeyGen chậm hơn 444 chu kỳ (7 663 → 8 107, +5,8 %) và diện tích logic giảm 14 %.
+
+**Hiệu quả diện tích × chu kỳ KeyGen** (bản cuối so với `m5`; nhỏ hơn 1 là tốt hơn):
+
+| Cách tính | Tỉ số |
+| :--- | ---: |
+| Diện tích **logic** × chu kỳ KeyGen | 1,064 (xấu hơn 6,4 %) |
+| Diện tích **tổng** (cả RAM flip-flop) × chu kỳ KeyGen | 0,802 (tốt hơn 19,8 %) |
+
+Diện tích logic tăng nhanh hơn số chu kỳ giảm (+41,5 % so với −24,8 %). Tính cả RAM, vốn chiếm 79 % diện tích tổng và gần như không đổi, thì OPT3 có lợi. Trên chip thật RAM là macro SRAM nhỏ hơn nhiều, nên kết luận nằm ở giữa hai con số trên.
+
+**Đường tới hạn:** 3,306 ns, dài hơn `m5` 0,089 ns. Netlist làm phẳng không còn tên nên chưa xác định được điểm đầu và cuối; chưa rõ do `poly_alu` có thêm 4 làn hay do chỗ khác. Chưa tối ưu.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).

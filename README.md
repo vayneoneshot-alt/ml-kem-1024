@@ -48,12 +48,12 @@ Tổng hợp cả lõi với thư viện cell FreePDK45 / Nangate45 (góc typica
 
 | Chỉ số | Giá trị |
 | :--- | ---: |
-| Diện tích logic, không tính RAM | 113 945 µm² (142,8 kGE) |
-| Diện tích RAM dựng bằng flip-flop (thư viện không có SRAM) | 520 447 µm² |
-| Diện tích tổng | 634 391 µm² (795,0 kGE) |
-| Flip-flop | 68 475 (trong đó 61 824 là mảng RAM) |
+| Diện tích logic, không tính RAM | 139 699 µm² (175,1 kGE) |
+| Diện tích RAM dựng bằng flip-flop (thư viện không có SRAM) | 520 499 µm² |
+| Diện tích tổng | 660 198 µm² (827,3 kGE) |
+| Flip-flop | 68 890 (trong đó 61 824 là mảng RAM) |
 | Latch, vòng tổ hợp | 0, 0 |
-| Đường dài nhất | 3,203 ns, ước tính 312,2 MHz |
+| Đường dài nhất | 3,306 ns, ước tính 302,5 MHz |
 
 Đây là ước tính **trước layout** (không có trễ dây và cây clock), một góc duy nhất; chưa đo công suất. Chi tiết theo khối: [`syn/report.md`](syn/report.md).
 
