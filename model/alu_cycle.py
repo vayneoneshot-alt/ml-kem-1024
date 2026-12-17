@@ -126,8 +126,9 @@ class CycleAlu:
       - ADD/SUB: ghi o (chu ky doc toan hang sau cung) + 1.
     """
 
-    def __init__(self, L_MM=3, si_valid=None, RQ=1, WQ=1):
+    def __init__(self, L_MM=3, si_valid=None, RQ=1, WQ=1, r4=True):
         self.L_MM = L_MM
+        self.r4 = r4                               # NTT/NTT^-1 radix-4 (D48, model/alu_r4.py)
         self.RQ, self.WQ = RQ, WQ                  # thanh ghi cong doc / cong ghi cua poly_alu (D47)
         self.L_BF = L_MM + 2 + WQ                  # doc RAM -> ghi RAM cua butterfly, +1 cho lan cho
         self.L_BMW = 4 + 2 * L_MM + WQ
@@ -159,7 +160,19 @@ class CycleAlu:
             t += 1
         return jobs, t
 
+    def _r4(self):
+        from alu_r4 import R4Alu
+        a = R4Alu(L_MM=self.L_MM, RQ=self.RQ, WQ=self.WQ, X=1, scale2=True, rtl_gaps=True)
+        a.log = self.log
+        return a
+
     def alu_ntt(self, mem, s):
+        if self.r4:
+            a = self._r4()
+            a.trace = self.trace
+            a.alu_ntt(mem, s)
+            self.log[-1] = self.log[-1][:2]
+            return
         jobs, t = [], self.RQ
         for ln in NTT_LENS:
             j, t = self._stage_jobs(s, t, ntt_pairs(ln), "CT")
@@ -170,6 +183,12 @@ class CycleAlu:
         self.log.append(("NTT", Engine(mem, trace=self.trace, name=f"NTT {s}").run(jobs)))
 
     def alu_intt(self, mem, s):
+        if self.r4:
+            a = self._r4()
+            a.trace = self.trace
+            a.alu_intt(mem, s)
+            self.log[-1] = self.log[-1][:2]
+            return
         jobs, t = self._len2_jobs(s, self.RQ, inv=True)
         t += self.L_BF - 1
         for ln in INTT_LENS:
