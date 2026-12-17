@@ -168,3 +168,42 @@ Lần đầu số chu kỳ KeyGen thấp hơn công trình đối chiếu; kho�
 | Thời gian KeyGen (µs) | 11,63 | 9,91 | 9,75 | **1,02** |
 
 Thời gian KeyGen gần bằng công trình đối chiếu (chậm hơn 1,6 %), với logic khoảng 37 % của họ. Chi tiết ở `syn/report.md` mục 2.14.
+
+## 12. So sánh đầy đủ ở `m14` (cùng flow)
+
+Core mình: commit `fe696db`, tag `m14`. Số đối chiếu ở mục 1 không đổi.
+
+**Hiệu năng.** Thời gian = số chu kỳ × chu kỳ nhỏ nhất.
+
+| Phép | Chu kỳ mình | Chu kỳ đối chiếu | Mình / đối chiếu | Thời gian mình | Thời gian đối chiếu | Mình / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| KeyGen | 5 320 | 5 876 | 0,91 | 9,91 µs | 9,75 µs | 1,02 |
+| Encaps | 6 394 | 6 584 | 0,97 | 11,91 µs | 10,92 µs | 1,09 |
+| Decaps | 8 943 | 8 988 | 0,99 | 16,66 µs | 14,91 µs | 1,12 |
+| Chu kỳ nhỏ nhất | 1,863 ns | 1,659 ns | 1,12 | | | |
+
+Số chu kỳ của mình gồm 512 chu kỳ `CLEAR` cuối mỗi phép (xóa RAM, `clear_eng`); họ chỉ `scrub` 6 chu kỳ. Bỏ `CLEAR`: 4 808 / 5 882 / 8 431 chu kỳ (0,82 / 0,89 / 0,94 lần của họ), thời gian 8,96 / 10,96 / 15,71 µs.
+
+**Diện tích.**
+
+| Chỉ số | Mình | Đối chiếu | Mình / đối chiếu |
+| :--- | ---: | ---: | ---: |
+| Logic, không tính RAM | 215,6 kGE | 584,1 kGE | 0,37 |
+| Bộ nhớ flip-flop | 652,0 kGE | 866,1 kGE | 0,75 |
+| Tổng | 867,6 kGE | 1 450,3 kGE | 0,60 |
+| Flip-flop | 70 709 | 95 555 | 0,74 |
+| Logic × thời gian KeyGen (kGE·µs) | 2 137 | 5 694 | 0,38 |
+| Tổng × thời gian KeyGen (kGE·µs) | 8 599 | 14 138 | 0,61 |
+
+**Logic theo khối (kGE).**
+
+| Khối | Mình | Đối chiếu |
+| :--- | ---: | ---: |
+| Keccak | 103,1 (1 lõi, 2 vòng/chu kỳ) | 413,4 (3 lõi) |
+| `poly_alu` | 56,3 (8 làn, radix-4) | 89,9 (4 butterfly) |
+| Codec (pack, unpack, compare) | 11,5 | 39,7 |
+| Sampler (`sample_ntt` + `sample_cbd2`) | 9,6 | 2,8 |
+| Top, regfile, ctrl, host_if, cổng `poly_mem` và `c_buf` | 35,1 | 38,4 |
+| **Tổng logic** | **215,6** | **584,1** |
+
+**Cách đọc.** Mình ít chu kỳ hơn ở cả ba phép, nhưng xung nhịp chậm hơn 12 %, nên KeyGen gần bằng (chậm hơn 1,7 %) còn Encaps, Decaps chậm hơn 9–12 % (khoảng cách chu kỳ ở hai phép này nhỏ hơn KeyGen). Diện tích logic bằng khoảng 37 % của họ, chủ yếu vì một lõi Keccak thay cho ba; tích diện tích × thời gian tốt hơn 1,6 lần (tổng) đến 2,7 lần (logic). Còn hai điểm yếu: xung nhịp (đường xấu nhất ở `codec` → ghi RAM và cờ `is_bms` → làn), và 512 chu kỳ `CLEAR` (một phần ba khoảng chu kỳ còn lại ở Encaps/Decaps). Giới hạn của phép so (trước layout, khác phiên bản Yosys, khác phạm vi chức năng) như mục 4.
