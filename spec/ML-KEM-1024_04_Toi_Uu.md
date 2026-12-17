@@ -271,7 +271,7 @@ Hai chỗ mô hình phải chỉnh khi làm:
 - Bước 4: cách đọc lệch một word để tránh trùng bank (6.5) sai; đã đổi slot ê/t̂ của KeyGen sang parity 1 (D42). BMS ghi sớm hơn 1 chu kỳ so với giả định (`done` = word cuối + 8).
 - Bước 6: `SEED` xong ngay ở `EXEC` như `KINIT` (mô hình ban đầu cho chờ 1 chu kỳ như `KIMM`).
 
-## 6.7. Đợt xung nhịp cuối sau `m13`: bước C và D (phân tích 2026-12-17, chưa làm)
+### 6.7. Đợt xung nhịp cuối sau `m13`: bước C và D (phân tích 2026-12-17, chưa làm)
 
 **Bức tường đường dài.** Liệt kê mọi đường trễ ≥ 1,8 ns trên netlist giữ phân cấp của `m13` (OpenSTA, `-endpoint_count 1`), gộp theo cặp thanh ghi đầu/cuối, tính cả thời gian setup:
 
