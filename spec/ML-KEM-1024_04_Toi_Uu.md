@@ -271,6 +271,25 @@ Hai chỗ mô hình phải chỉnh khi làm:
 - Bước 4: cách đọc lệch một word để tránh trùng bank (6.5) sai; đã đổi slot ê/t̂ của KeyGen sang parity 1 (D42). BMS ghi sớm hơn 1 chu kỳ so với giả định (`done` = word cuối + 8).
 - Bước 6: `SEED` xong ngay ở `EXEC` như `KINIT` (mô hình ban đầu cho chờ 1 chu kỳ như `KIMM`).
 
+## 6.7. Đợt xung nhịp cuối sau `m13`: bước C và D (phân tích 2026-12-17, chưa làm)
+
+**Bức tường đường dài.** Liệt kê mọi đường trễ ≥ 1,8 ns trên netlist giữ phân cấp của `m13` (OpenSTA, `-endpoint_count 1`), gộp theo cặp thanh ghi đầu/cuối, tính cả thời gian setup:
+
+| Họ đường | Trễ |
+| :--- | ---: |
+| `codec cop_q` → ghi RAM (`poly_mem`) | 2,089 ns |
+| `mmul.x2` → `w0_data` / `w1_data` (đuôi Barrett → `madd`/`msub` → mux ghi) | 2,054 / 2,011 ns |
+| `mmul.x2` → thanh ghi radix-4 (`p*_q`, `c0_q`, `d1b_w`) | 1,96–1,99 ns |
+| `b3q` → `g_d.dq` của làn (toán hạng BaseMul) | 1,979 ns |
+| bản sao chọn bank `poly_mem` → `codec y_q` | 1,901 ns |
+| `b3q` → `mmul.bi`, `is_bms` → `dq` | 1,84–1,87 ns |
+
+`sample_ntt` và `keccak` không có đường nào ≥ 1,8 ns. Các họ dồn sát nhau trong khoảng 1,9–2,1 ns, nên cắt một họ chỉ lợi tới họ kế tiếp.
+
+**Bước C** (`L_MM` 3 → 4, thêm một tầng thanh ghi trong `mmul` để cắt đuôi Barrett khỏi butterfly). Mô hình `alu_cycle.py`: NTT 141 → 145, NTT⁻¹ 173 → 177, BMM 140 → 142, BMS 76 → 78. Ước mỗi phép: KeyGen +64, Encaps +76, Decaps +104 chu kỳ (khoảng +1,1 %). Chỉ làm C thì vẫn kẹt ở `cop_q` của codec (2,09 ns), gần như không lợi. Phải làm kèm nhân bản `cop_q` (cách D50, không tốn chu kỳ) thì xuống khoảng 1,98 ns (họ `b3q` → `dq`); thời gian KeyGen 11,63 → khoảng 11,5 µs (−1 %). Cắt thêm `b3q` → `dq` thì xuống khoảng 1,90 ns (bức tường kế là `codec y_q`), thời gian KeyGen khoảng 11,0 µs (−5 %). Số trên đo ở bản giữ phân cấp; bản làm phẳng dao động ±0,1 ns do ABC.
+
+**Bước D** (đo vòng Keccak). Đường `keccak.a_q` → `a_q` (một vòng kèm mux nạp) là 0,939 ns dữ liệu. Hai vòng mỗi chu kỳ ước khoảng 1,6–1,8 ns, dưới chu kỳ hiện tại; D43 bị bỏ khi chu kỳ còn 3,3 ns. Theo mô hình `xof_cycle.py`, Keccak 2 vòng cộng sampler 9 B cho −731 chu kỳ mỗi phép so với `m12`, tức thêm khoảng −231 so với `m13` (KeyGen khoảng 5 510, −4 %). Giá: khoảng +28,6 kGE (số đo D43, +15 % logic), và đường hai vòng nằm sát bức tường 1,9 ns nên có rủi ro xung nhịp.
+
 ## 7. Nguồn
 
 Danh sách đầy đủ, số trích dẫn [13]–[22], xem `../ML-KEM/22119035_ref/report_week2/thesis_gate2_2026-10-10/report_src/refs.md`. Các tên chính:
