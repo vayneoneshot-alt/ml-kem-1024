@@ -122,9 +122,26 @@ module mk_codec
         end
     end
 
+    // ci_ready chi phu thuoc thanh ghi (act, cop, cnt, bc) nen tinh truoc 1 chu ky tu trang thai
+    // ke tiep va chot lai (D50): bo phep cong/so sanh cnt khoi chuoi bat tay codec -> host_if -> keccak
+    /* verilator lint_off UNUSEDSIGNAL */   // c[2] khong dung (cop hop le co c[2] = 0)
+    function automatic logic rdy_f(input logic act, input logic [3:0] c, input logic [7:0] cn,
+                                   input logic [6:0] bc);
+        logic [6:0] dd, nb;
+        case (c[1:0])
+            2'd0:    begin dd = 7'd48; nb = 7'd96; end
+            2'd1:    begin dd = 7'd44; nb = 7'd88; end
+            2'd2:    begin dd = 7'd20; nb = 7'd40; end
+            default: begin dd = 7'd4;  nb = 7'd8;  end
+        endcase
+        return act && !c[3] && (bc != nb)
+               && (9'(cn) + 9'd32 <= 9'(DECW) + ((cn >= 8'(dd)) ? 9'(dd) : 9'd0));
+    endfunction
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    logic ci_rdy_q;
     assign pop_d    = act_q && !enc && (cnt_q >= 8'(d4));
-    assign ci_ready = act_q && !enc && (bc_q != nbeat)
-                      && (9'(cnt_q) + 9'd32 <= 9'(DECW) + (pop_d ? 9'(d4) : 9'd0));
+    assign ci_ready = ci_rdy_q;
     assign ci_fire  = ci_valid && ci_ready;
     assign w0_en    = pop_d;
     assign w0_slot  = slot_q;
@@ -198,6 +215,13 @@ module mk_codec
         end
     end
 
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr)  ci_rdy_q <= 1'b0;
+        else if (start)     ci_rdy_q <= rdy_f(1'b1, cop, 8'd0, 7'd0);
+        else if (act_q)     ci_rdy_q <= done ? 1'b0 : rdy_f(1'b1, cop_q, cnt_n, bc_q + 7'(ci_fire | co_fire));
+        else                ci_rdy_q <= 1'b0;
+    end
+
 `ifndef SYNTHESIS
     // C1 (so nhip, so word), C2 (cnt = 0 khi xong), C3 (he so ghi < q), C4 (err), tran BUF,
     // he so doc vao < q, quy tac on dinh ci_ready / co_valid, start khi dang chay, cop hop le
@@ -207,6 +231,8 @@ module mk_codec
             ci_ready_d <= 1'b0; co_valid_d <= 1'b0; fire_d <= 1'b0;
         end else begin
             if (start && act_q) $fatal(1, "ASSERT codec: start khi dang chay");
+            if (ci_rdy_q != rdy_f(act_q, cop_q, cnt_q, bc_q))
+                $fatal(1, "ASSERT codec: ci_ready chot san lech cong thuc (D50)");
             if (start && cop[2]) $fatal(1, "ASSERT codec: cop = %0d khong hop le", cop);
             if (act_q && cnt_q > (enc ? 8'(BUFW) : 8'(DECW))) $fatal(1, "ASSERT codec: tran BUF (cnt = %0d)", cnt_q);
             if (done && (pend_q || v_q)) $fatal(1, "ASSERT codec: xong khi con word tren duong");

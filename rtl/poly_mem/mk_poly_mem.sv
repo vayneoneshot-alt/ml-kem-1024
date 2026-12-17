@@ -31,7 +31,8 @@ module mk_poly_mem
     input  baddr_t clr_addr
 );
     logic   r0_bank, r1_bank, w0_bank, w1_bank;
-    logic   r0_bank_q, r1_bank_q;
+    localparam int unsigned NDUP = 4;    // ban sao thanh ghi chon bank, moi ban lai 1 he so (D50)
+    logic [NDUP-1:0] r0_bank_q, r1_bank_q;
     baddr_t r0_addr, r1_addr, w0_addr, w1_addr;
     word_t  rd0, rd1;
 
@@ -93,24 +94,22 @@ module mk_poly_mem
     assign rd0 = g_bank[0].rd;
     assign rd1 = g_bank[1].rd;
 
-    // nho bank cua lan doc truoc de tra du lieu ve dung cong logic
-    always_ff @(posedge clk) begin
-        if (!rst_n) begin
-            r0_bank_q <= 1'b0;
-            r1_bank_q <= 1'b0;
-        end else begin
-            if (r0_en) r0_bank_q <= r0_bank;
-            if (r1_en) r1_bank_q <= r1_bank;
-        end
+    // nho bank cua lan doc truoc de tra du lieu ve dung cong logic; NDUP ban sao giong nhau,
+    // ban i chon he so i (12 bit) -> fanout moi ban khoang 1/NDUP (D50, duong tong hop)
+    for (genvar i = 0; i < int'(NDUP); i++) begin : g_sel
+        mk_dup_ff u_r0 (.clk(clk), .rst_n(rst_n), .en(r0_en), .d(r0_bank), .q(r0_bank_q[i]));
+        mk_dup_ff u_r1 (.clk(clk), .rst_n(rst_n), .en(r1_en), .d(r1_bank), .q(r1_bank_q[i]));
+        localparam int unsigned W = WORD_W / NDUP;
+        assign r0_data[W*i +: W] = r0_bank_q[i] ? rd1[W*i +: W] : rd0[W*i +: W];
+        assign r1_data[W*i +: W] = r1_bank_q[i] ? rd1[W*i +: W] : rd0[W*i +: W];
     end
-
-    assign r0_data = r0_bank_q ? rd1 : rd0;
-    assign r1_data = r1_bank_q ? rd1 : rd0;
 
 `ifndef SYNTHESIS
     // M1, M2, A1 (he so < q)
     always @(posedge clk) begin
         if (rst_n) begin
+            if (r0_bank_q != {NDUP{r0_bank_q[0]}} || r1_bank_q != {NDUP{r1_bank_q[0]}})
+                $fatal(1, "ASSERT poly_mem: ban sao thanh ghi chon bank lech nhau");
             if (r0_en && r1_en && r0_bank == r1_bank)
                 $fatal(1, "ASSERT M1: hai cong doc cung bank %0d (r0 s%0d w%0d, r1 s%0d w%0d)",
                        r0_bank, r0_slot, r0_w, r1_slot, r1_w);

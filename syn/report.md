@@ -294,6 +294,28 @@ So với `m9`: xung nhịp −13,3 %, KeyGen −11,9 % chu kỳ, thời gian Key
 
 **Kiểm chức năng:** lint sạch; `poly_alu` khớp vết `alu_cycle.py` (lịch radix-4, `BQ` = 1) từng chu kỳ và kyber-py, 5 bài lỗi cố ý; core `--neg` và `basic`, `basic +rand +rst_test`, `edge`, `fault`, `fault +s5=2`, `random`, `random +rand`, `kat1000` (4 000 bài). Chưa chạy Icarus và bản sv2v.
 
+### 2.12. Sau bước A + B (D50)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
+
+| Chỉ số | `m11` | **Sau A + B** | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất, làm phẳng | 2,265 ns (441,5 MHz) | **2,027 ns (493,3 MHz)** | −10,5 % |
+| Chu kỳ nhỏ nhất, giữ phân cấp | 2,175 ns | **2,076 ns** | −4,6 % |
+| Diện tích logic | 144 772 µm² (181,4 kGE) | **145 903 µm² (182,8 kGE)** | +0,8 % |
+| Diện tích tổng | 833,8 kGE | **835,2 kGE** | +0,2 % |
+| Flip-flop | 70 189 | **70 196** | +7 |
+| KeyGen, Encaps, Decaps (chu kỳ) | 6 242, 7 315, 9 979 | **không đổi** | |
+| Thời gian KeyGen | 14,14 µs | **12,65 µs** | −10,5 % |
+
+**Bước A:** `poly_mem.r0_bank_q` lái khoảng 108 tải qua chuỗi khoảng 10 `BUF_X1` nối tiếp (đếm trên `netlist.v` của `m11`). 4 bản sao (`mk_dup_ff`, `keep_hierarchy`), mỗi bản lái một hệ số. **Bước B:** `ci_ready` của codec chốt sẵn từ trạng thái kế tiếp.
+
+`summary.txt` lần chạy này ghi 140 385 flip-flop vì script cộng cả phần từng module lẫn phần tổng `design hierarchy` khi netlist có module con; đã sửa script, số đúng là 70 196.
+
+**Đường xấu nhất** (cả hai flow): `u_alu.g_lane[1].u_bf.u_mmul.t2` → `u_alu.w0_data` (1,988 ns dữ liệu, làm phẳng): đuôi Barrett (`t·q`, trừ, so sánh) → `madd`/`msub` của butterfly → mux ghi. Kế đó (giữ phân cấp): `mmul.t2` → `w1_data`, `c0b_q` (2,01–2,03 ns), rồi `cop_q` của codec → ghi RAM (1,95 ns). Họ codec → `keccak` (2,175 ns ở `m11`) và `r0_bank_q` → Compress không còn đứng đầu.
+
+**Kiểm chức năng:** lint sạch; `poly_mem`, `poly_alu`, `clear_eng`, `codec` khối kèm lỗi cố ý (số chu kỳ codec không đổi); core `--neg` và 8 bộ (kể cả `kat1000`), số chu kỳ từng bài giống `m11`. Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).

@@ -375,6 +375,12 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Lý do:** sau D48, đường dài nhất là `pc[0].p` (fanout lớn, chuỗi đệm khoảng 0,9 ns) → chọn hệ số → cộng Karatsuba → `mmul.bi`, 2,360 ns (giữ phân cấp). Nhân bản thanh ghi đã thử ở OPT2 và không có tác dụng trong flow này.
 - **Hệ quả:** BMM 139 → 140, BMS 75 → 76; KeyGen 6 226 → 6 242. Giữ phân cấp 2,360 → 2,175 ns; làm phẳng 2,279 → 2,265 ns. Đường xấu nhất bản làm phẳng: `poly_mem.r0_bank_q` (fanout, chuỗi đệm khoảng 0,6 ns) → Compress của codec → `y_q`. Các họ còn lại trải đều 2,0–2,2 ns (codec → `keccak`, `mmul` → ghi, Compress).
 
+### D50. Nhân bản thanh ghi chọn bank, `ci_ready` chốt sẵn (OPT4.4, bước A + B) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** (A) `poly_mem` giữ 4 bản sao thanh ghi chọn bank cho mỗi cổng đọc (`r0`, `r1`), mỗi bản lái mux của một hệ số (12 bit). Mỗi bản sao là một instance `mk_dup_ff` có `keep_hierarchy` để Yosys không gộp lại. (B) `ci_ready` của codec tính trước một chu kỳ từ trạng thái kế tiếp (`act`, `cop`, `cnt`, `bc`) rồi chốt; assertion so mỗi chu kỳ với công thức cũ.
+- **Lý do:** (A) đường xấu nhất bản làm phẳng ở `m11` là `r0_bank_q` → Compress của codec: thanh ghi này lái khoảng 108 tải qua chuỗi khoảng 10 `BUF_X1` nối tiếp (ABC trong flow này đệm fanout bằng chuỗi, không dựng cây), tốn khoảng 0,7 ns. Cho codec một thanh ghi chọn riêng không đủ vì nó vẫn lái 48 bit. (B) họ lớn nhất bản giữ phân cấp là chuỗi bắt tay `cop_q` → cộng/so sánh `cnt` trong `ci_ready` (khoảng 0,9 ns) → `host_if` → `keccak.sqb_q`.
+- **Không chọn:** nhân bản bằng `(* keep *)` trong cùng module (Yosys vẫn gộp, đã thấy ở OPT2); đổi flow để dựng cây đệm (mất khả năng so cùng flow với công trình đối chiếu).
+- **Hệ quả:** chức năng và số chu kỳ không đổi (KeyGen 6 242, Encaps 7 315, Decaps 9 979). Chu kỳ nhỏ nhất (làm phẳng) 2,265 → 2,027 ns; giữ phân cấp 2,175 → 2,076 ns; logic 181,4 → 182,8 kGE; flip-flop +7. Thời gian KeyGen 14,14 → 12,65 µs. `scripts/run_synpdk.sh` sửa cách đếm flip-flop khi netlist có module con (trước đó đếm trùng). Đường xấu nhất còn lại ở cả hai flow: `mmul.t2` → `w0_data` (đuôi Barrett → `madd`/`msub` → mux ghi).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -484,3 +490,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-17 | Thêm D46 (`codec` `BUF` 176 bit, thanh ghi sau Compress, OPT1) |
 | 2026-12-17 | Thêm D47 (cổng RAM của `poly_alu` có thanh ghi, OPT-RAM) |
 | 2026-12-17 | Thêm D48 (NTT/NTT⁻¹ radix-4, OPT4.3), D49 (thanh ghi toán hạng BaseMul) |
+| 2026-12-17 | Thêm D50 (nhân bản thanh ghi chọn bank của `poly_mem`, `ci_ready` của codec chốt sẵn; OPT4.4) |

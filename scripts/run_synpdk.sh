@@ -78,11 +78,14 @@ nand2="$(awk '/^[ \t]*cell \(NAND2_X1\)/{f=1} f && /^[ \t]*area/{gsub(/[^0-9.]/,
 [ -n "$nand2" ] || nand2=0.798
 
 # so cell trong netlist phang
+# (co module giu rieng, vi du mk_dup_ff keep_hierarchy: stat in tung module roi tong "design
+#  hierarchy"; khi do chi dem phan tong de khong cong trung)
 read -r cells ffs latches < <(awk '
+    /^=== design hierarchy ===/{h=1}
     /Number of cells:/{c=$NF}
-    /^ +S?DFF[A-Z]*_X[0-9]+ +[0-9]+$/{f+=$NF}
-    /^ +(DLH|DLL|TLAT)[A-Z]*_X[0-9]+ +[0-9]+$/{l+=$NF}
-    END{print c+0, f+0, l+0}' "$out/area_flat.txt")
+    /^ +S?DFF[A-Z]*_X[0-9]+ +[0-9]+$/{f+=$NF; if (h) fh+=$NF}
+    /^ +(DLH|DLL|TLAT)[A-Z]*_X[0-9]+ +[0-9]+$/{l+=$NF; if (h) lh+=$NF}
+    END{ if (h) print c+0, fh+0, lh+0; else print c+0, f+0, l+0 }' "$out/area_flat.txt")
 
 {
     echo "===== TONG HOP $b VOI THU VIEN $(basename "$LIB") ====="

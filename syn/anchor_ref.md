@@ -135,3 +135,14 @@ Chi tiết ở `syn/report.md` mục 2.10.
 | Thời gian KeyGen (µs) | 18,49 | 14,14 | 9,75 | 1,45 |
 
 Khoảng cách thời gian KeyGen còn 1,45×, gần như toàn bộ do xung nhịp; số chu kỳ chỉ còn hơn 6 %. Chi tiết ở `syn/report.md` mục 2.11.
+
+## 9. Cập nhật sau bước A + B (D50), cùng flow
+
+| Chỉ số | Core mình `m11` | Sau A + B | Đối chiếu | Sau / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 181,4 | 182,8 | 584,1 | 0,31 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 2,265 | 2,027 | 1,659 | 1,22 |
+| KeyGen (chu kỳ) | 6 242 | 6 242 | 5 876 | 1,06 |
+| Thời gian KeyGen (µs) | 14,14 | 12,65 | 9,75 | 1,30 |
+
+Chi tiết ở `syn/report.md` mục 2.12.

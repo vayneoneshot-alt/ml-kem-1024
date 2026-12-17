@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.7 |
+| Phiên bản | v0.8 |
 | Ngày | 2026-12-17 |
 | Module RTL | `codec` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.4, 5) |
@@ -210,3 +210,4 @@ Số chu kỳ của mỗi lệnh chỉ phụ thuộc `cop` và nhịp của ngu�
 | v0.5 | 2026-12-05 | Mục 5.4: đường tới hạn cả core ghi theo số Nangate45 |
 | v0.6 | 2026-12-17 | OPT1 (D46): `BUF` 176 bit (giải mã vẫn dùng 80 bit), thanh ghi `y_q` sau Compress. `ENC12` 193 → 99, `CE11` 201 → 91, `CE5` 81 → 67, `CE1` 66 → 67 chu kỳ. Mục 3, 5.4 cập nhật |
 | v0.7 | 2026-12-17 | D47: Compress tính bằng `((x · 2580335) << d) + 1664 · 2580335` (bằng nhau từng bit với công thức mục 4.2, kiểm vét cạn `x` < q), một phép nhân hằng 12 × 22 bit chung cho mọi `d`. Số chu kỳ không đổi |
+| v0.8 | 2026-12-17 | D50: `ci_ready` tính trước một chu kỳ từ trạng thái kế tiếp và chốt lại (vẫn chỉ phụ thuộc thanh ghi nội bộ, giá trị từng chu kỳ không đổi; assertion so với công thức mục 5.4). Số chu kỳ không đổi |

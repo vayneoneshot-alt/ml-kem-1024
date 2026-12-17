@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.9 (bản nháp) |
+| Phiên bản | v0.10 (bản nháp) |
 | Ngày | 2026-12-17 |
 | Module RTL | Phần A: `poly_mem`, `c_buf`, `clear_eng` · Phần B: `host_if` (byte mover), `regfile` · Phần C: `ctrl`, ROM microcode |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 |
@@ -477,3 +477,4 @@ Khi `dk` hợp lệ, đường Decaps sau `BRERR` không có rẽ nhánh. Các l
 | v0.7 | 2026-12-16 | OPT3.4, D42: KeyGen đặt ê/t̂ vào slot 1, 2, 4, 7 (`TK`, parity 1) để `BMS TK_i, S_j` có `dst`, `g` khác parity; MC4 thêm ràng buộc parity cho `BMS`. Encaps/Decaps không đổi |
 | v0.8 | 2026-12-16 | OPT3.6, D44: lệnh gộp `SEED` = `KINIT` có seed = 1 (C.2: kmode chuyển sang `[19:18]`; C.3), cổng đọc rộng S của `regfile` (B.1), `ctrl` thêm `kc_seed`, `kc_sreg`. Chương trình 317 → 219 lệnh; mọi phiên PRF và XOF dùng `SEED` |
 | v0.9 | 2026-12-17 | D47: trong `poly_mem`, địa chỉ đọc mỗi bank chọn không qua `r0_en` (`r1` nếu `r1` bật và trúng bank, còn lại `r0`); `r0_en` chỉ còn vào cho phép đọc. Chức năng không đổi (M1 bảo đảm hai cổng không cùng bank) |
+| v0.10 | 2026-12-17 | D50: thanh ghi chọn bank của mỗi cổng đọc `poly_mem` có 4 bản sao (`mk_dup_ff`, `keep_hierarchy`), mỗi bản chọn một hệ số; assertion kiểm các bản sao bằng nhau. Chức năng không đổi |
