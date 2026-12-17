@@ -324,6 +324,12 @@ Mức sàn đưa vào/ra 32 bit: KeyGen 1 200 nhịp (`d`, `z` vào; `ek` 1 568 
 
 Cắt bốn họ đầu, chu kỳ nhỏ nhất (giữ phân cấp) xuống khoảng 1,73 ns. Sàn tiếp theo khoảng 1,6 ns là bộ nhân 12 × 12 và đuôi butterfly → ghi. Bản làm phẳng thường thấp hơn bản giữ phân cấp khoảng 0,1 ns, nên ước khoảng 1,65–1,70 ns (−9 đến −11 %).
 
+**Vì sao `CLEAR` của mình 512 chu kỳ còn công trình đối chiếu chỉ 6.** Hai bên cùng giữ khoảng 61 000 bit trong flip-flop (mình: `poly_mem` 2 × 512 × 48 + `c_buf` 392 × 32; họ: 20 slot × 64 × 48). Khác ở cách xóa:
+- Mình: `clear_eng` ghi 0 qua cổng ghi bình thường, mỗi bank một địa chỉ mỗi chu kỳ, nên 1 024 word cần 512 chu kỳ. Ô nhớ không có đường xóa riêng.
+- Họ (`rtl/mem/poly_mem.sv`, module `poly_slot`): mỗi word có nhánh `if (clr_q) mem[i] <= '0` ưu tiên hơn ghi, nên mọi word về 0 trong một chu kỳ ("flash clear"). Tín hiệu `clr` được chốt riêng trong từng slot để chia fanout. Sáu chu kỳ còn lại là chốt yêu cầu và trình tự điều khiển.
+- Cái giá của flash clear: mỗi bit nhớ thêm một cổng chặn ở đầu vào D (ước khoảng 1 GE/bit, tức khoảng +60 kGE cho bộ nhớ của mình) và một tín hiệu có fanout khoảng 61 000 phải nhân bản theo nhóm. Bộ nhớ của họ 866 kGE so với 652 kGE của mình cho cùng số bit; phần chênh còn do họ có 2 cổng đọc + 2 cổng ghi trên mỗi slot.
+- Phương án giữa: xóa nhiều hàng mỗi chu kỳ (8 hàng: 64 chu kỳ; 32 hàng: 16 chu kỳ), chỉ thêm giải mã ghi theo nhóm, tốn vài kGE. Cả hai cách đều phải sửa thời gian tự xóa sau reset (S7, S8: 513 chu kỳ) trong spec và testbench.
+
 **Các hướng giảm số chu kỳ:**
 
 | Hướng | Ước lợi (KeyGen / Encaps / Decaps) | Giá, rủi ro |
