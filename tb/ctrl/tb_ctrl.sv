@@ -7,7 +7,7 @@
 //   - pm_sel / sq_sel dung trong luc cho; MOVE co codec cho ca hai done.
 // Op: KeyGen, Encaps (ek dung / ek sai: codec.err), Decaps (dk dung / dk sai: hcmp_ne),
 //   op 3..7 (INV: done o T+2, status 3), start khi ban (bi bo qua), reset giua op (RCLR:
-//   busy = 0 tu R+513, khong done). status chi doi o chu ky done (U2).
+//   busy = 0 tu R+CLEAR_LEN+1 = R+17 (D55), khong done). status chi doi o chu ky done (U2).
 // Loi co y (tb/ctrl/neg.txt): +neg_tb, +neg_late (stub tra done khi ctrl khong cho)
 module tb_ctrl;
     import mk_pkg::*;
@@ -38,8 +38,8 @@ module tb_ctrl;
 
     mk_ctrl dut (.*);
     logic       ce_busy, pm_zero_en, cb_zero_en;
-    baddr_t     pm_zero_addr;
-    logic [8:0] cb_zero_addr;
+    clrg_t      pm_zero_addr;
+    clrg_t      cb_zero_addr;
     mk_clear_eng u_ce (.clk, .rst_n, .start(ce_start), .busy(ce_busy), .done(ce_done),
                        .pm_zero_en, .pm_zero_addr, .cb_zero_en, .cb_zero_addr);
 
@@ -229,7 +229,7 @@ module tb_ctrl;
         n_op++;
     endtask
 
-    // reset: kiem RCLR (busy toi R+512, ranh tu R+513, khong done)
+    // reset: kiem RCLR (busy toi R+CLEAR_LEN, ranh tu R+CLEAR_LEN+1, khong done)
     task automatic do_reset(input int len);
         int t;
         rst_n = 1'b0;
@@ -238,10 +238,10 @@ module tb_ctrl;
         checks++;
         if (!busy || done || status != 3'd0) fail("trong reset: busy/done/status sai");
         rst_n = 1'b1;                           // chu ky R
-        for (t = 0; t <= 514; t++) begin
+        for (t = 0; t <= int'(CLEAR_LEN) + 2; t++) begin
             #1;
             checks++;
-            if (busy != (t <= 512) || done) fail($sformatf("RCLR: busy %b done %b o R+%0d", busy, done, t));
+            if (busy != (t <= int'(CLEAR_LEN)) || done) fail($sformatf("RCLR: busy %b done %b o R+%0d", busy, done, t));
             if ((t == 0) != ce_start || (t == 0) != clr) fail($sformatf("RCLR: ce_start/clr o R+%0d", t));
             if (t > 3 && t < 500 && $urandom % 50 == 0) start = 1'b1; else start = 1'b0;   // phai bi bo qua
             @(negedge clk); cyc++;

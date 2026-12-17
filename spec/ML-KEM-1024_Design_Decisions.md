@@ -268,7 +268,7 @@ Bù cho độ phức tạp của D8 + D10 + D12:
 ### D30. Không có abort; không cần reset sau lỗi — `ĐÃ CHỌN`
 - Phép toán chỉ dừng giữa chừng bằng `rst_n`.
 - Sau khi báo lỗi, core đã tự xóa trạng thái (D22) và nhận `start` mới ngay, không cần reset.
-- **Sau `rst_n` (chốt 2026-12-04):** hai RAM không reset (D19) có thể còn dữ liệu bí mật, nên core tự chạy trình tự `CLEAR` (513 chu kỳ, `busy = 1`) sau khi thả `rst_n`, trước khi nhận `start`. Lý do: FIPS 203 Mục 3.3 bắt buộc hủy dữ liệu trung gian; không đẩy trách nhiệm này cho hệ thống bao quanh.
+- **Sau `rst_n` (chốt 2026-12-04):** hai RAM không reset (D19) có thể còn dữ liệu bí mật, nên core tự chạy trình tự `CLEAR` (513 chu kỳ, từ D55 là 17; `busy = 1`) sau khi thả `rst_n`, trước khi nhận `start`. Lý do: FIPS 203 Mục 3.3 bắt buộc hủy dữ liệu trung gian; không đẩy trách nhiệm này cho hệ thống bao quanh.
 
 ### D31. Tổng hợp: sv2v + Yosys — `ĐÃ CHỌN`
 - RTL SystemVerilog → sv2v → Verilog → Yosys. Bản generic dùng để kiểm nhanh latch và bộ nhớ suy ra; số báo cáo lấy từ ánh xạ Nangate45 (D5).
@@ -405,6 +405,12 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Hai trục trặc khi làm:** chỉ thêm thanh ghi trước Compress thì đường `rq` → Compress → `y_q` dài 2,16 ns (bản làm phẳng 2,191 ns), vì riêng Compress đã quá dài; phải tách trong Compress. Thêm một tầng mà giữ `BUF` 176 bit thì mã hóa thiếu chỗ cho 3 word trên đường, KeyGen +196 chu kỳ; `BUF` 224 bit đưa về +12.
 - **Hệ quả:** mỗi lệnh giải mã và mã hóa dài thêm 1 chu kỳ: KeyGen 5 320 → 5 332, Encaps 6 394 → 6 404, Decaps 8 943 → 8 961. Chu kỳ nhỏ nhất (làm phẳng) 1,863 → 1,787 ns (−4,1 %, ít hơn ước lượng −9 đến −11 %), giữ phân cấp 1,957 → 1,760 ns (−10 %). Logic 215,6 → 217,5 kGE, flip-flop +338. Thời gian KeyGen 9,91 → 9,53 µs. Đường xấu nhất bản làm phẳng: bản sao chọn bank `poly_mem` → mux đọc → nhân hằng của Compress → `mq` (1,756 ns dữ liệu); giữ phân cấp: `sample_ntt` `cfcnt_q` → `cf_q` (1,76), `ctrl ir_q` → RAM (1,71).
 
+### D55. `CLEAR` xóa 32 hàng mỗi chu kỳ (OPT4.8) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** `mk_ram_1r1w` thêm cổng xóa nhóm `zen`/`zgrp` (tham số `ZR` = 32 hàng/nhóm): khi `zen = 1`, mọi hàng của nhóm `zgrp` được ghi 0 trong một chu kỳ, cổng ghi thường bị bỏ qua. Dữ liệu ghi dùng chung `zen ? 0 : wdata`, mỗi hàng chỉ thêm điều kiện cho phép; mảng khai báo packed. `clear_eng` đếm 16 nhóm (`CLEAR_LEN` = `BANK_DEPTH / CLEAR_ROWS`), mỗi nhóm của `poly_mem` là trọn một slot ở cả hai bank; `c_buf` 13 nhóm. Xóa vẫn nằm trong mọi op, trước `done`, và chạy tự động sau reset.
+- **Lý do:** `CLEAR` 513 chu kỳ chiếm 6–10 % mỗi phép. Người dùng chọn 32 hàng/chu kỳ giữa ba phương án (8 hàng, 32 hàng, xóa toàn bộ một chu kỳ như công trình đối chiếu).
+- **Hệ quả:** `CLEAR` và tự xóa sau reset 513 → 17 chu kỳ; KeyGen 5 332 → 4 836, Encaps 6 404 → 5 908, Decaps 8 961 → 8 465 (−496 mỗi phép); đường lỗi `ek` 1 085 → 589, `dk` 2 076 → 1 580. Bộ nhớ 652,5 → 652,9 kGE (gần như không tốn), logic 217,5 → 219,5 kGE. Chu kỳ nhỏ nhất (làm phẳng) 1,787 → 1,691 ns (đường ghi RAM bỏ được mux chọn địa chỉ/dữ liệu xóa; phần còn lại là dao động của ABC), giữ phân cấp 1,760 → 1,752 ns. Thời gian KeyGen 9,53 → 8,18 µs. Testbench `clear_eng`, `poly_mem`, `c_buf`, `ctrl`, `mlkem_top` đổi số chu kỳ xóa theo `CLEAR_LEN`.
+- **Đính chính ước lượng:** lúc so phương án, mình ước xóa toàn bộ một chu kỳ tốn khoảng +60 kGE (1 GE/bit). Cách làm ở đây cho thấy chặn dữ liệu có thể dùng chung, nên chi phí chính là điều kiện cho phép mỗi hàng và fanout của tín hiệu xóa; ước lượng đó quá cao.
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -518,3 +524,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-17 | Thêm D51 (`sample_ntt` tách 9 byte/chu kỳ, FIFO byte 20, CF 16; OPT4.5) |
 | 2026-12-17 | Thêm D52 (Keccak 2 vòng/chu kỳ, làm lại), D53 (`L_MM` = 4, `pop` codec và tổng Karatsuba chốt sẵn); OPT4.6 |
 | 2026-12-17 | Thêm D54 (đợt xung nhịp sau `m14`: cờ làn, cổng ghi codec, Compress hai tầng, cờ đệm vắt; OPT4.7) |
+| 2026-12-17 | Thêm D55 (`CLEAR` xóa 32 hàng mỗi chu kỳ, 513 → 17; OPT4.8) |

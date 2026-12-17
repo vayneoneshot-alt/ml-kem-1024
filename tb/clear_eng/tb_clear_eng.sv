@@ -1,19 +1,21 @@
 // Kiem clear_eng ghep voi poly_mem va c_buf (P2.2, spec Ctrl/Mem/HostIF A.5, M3; Spec_Top 3.6).
 // TB dong vai ctrl: start + clr cung chu ky T. Bo giam sat moi chu ky kiem:
-//   busy = 1 va pm_zero_en = 1 dung chu ky T+1..T+512, pm_zero_addr = k-1;
-//   cb_zero_en = 1 dung chu ky T+1..T+392, cb_zero_addr = k-1; done = 1 chi o T+512.
-//   => CLEAR chiem 513 chu ky (T..T+512), T+513 ranh.
+//   busy = 1 va pm_zero_en = 1 dung chu ky T+1..T+16, pm_zero_addr = k-1 (nhom 32 hang, D55);
+//   cb_zero_en = 1 dung chu ky T+1..T+13, cb_zero_addr = k-1; done = 1 chi o T+16.
+//   => CLEAR chiem 17 chu ky (T..T+16), T+17 ranh (truoc D55: 513).
 // Bai:
 //   1. sau reset: lap day 1024 word poly_mem va 392 nhip c_buf bang gia tri khac 0, dat neq = 1,
 //      chay CLEAR -> doc lai 1024 word = 0, thanh ghi doc = 0, so c_buf voi 392 nhip 0 -> neq = 0
-//   2. reset giua chung: CLEAR bi cat o chu ky k (1, 2, 391, 392, 393, 511, 512 va 10 k ngau nhien);
+//   2. reset giua chung: CLEAR bi cat o chu ky k (1, 2, 12, 13, 14, 15, 16 va 10 k ngau nhien);
 //      ngay sau reset busy = 0, khong con ghi 0; chay lai CLEAR -> ca hai RAM = 0
-//   3. hai CLEAR lien tiep (start ngay o T+513)
+//   3. hai CLEAR lien tiep (start ngay o T+17)
 // Loi co y (tb/clear_eng/neg.txt): +neg_skip_pm, +neg_skip_cb, +neg_restart
 module tb_clear_eng;
     import mk_pkg::*;
 
     localparam int QI = int'(Q);
+    localparam int NL = int'(CLEAR_LEN);   // 16 chu ky ghi 0 (D55)
+    localparam int NC = int'(CBUF_GRPS);   // 13 nhom c_buf
 
     logic clk = 1'b0, rst_n = 1'b0;
 
@@ -21,8 +23,8 @@ module tb_clear_eng;
     logic               start = 1'b0;
     logic               busy, done;
     logic               pm_zero_en, cb_zero_en;
-    baddr_t             pm_zero_addr;
-    logic [CBUF_AW-1:0] cb_zero_addr;
+    clrg_t              pm_zero_addr;
+    clrg_t              cb_zero_addr;
 
     // poly_mem, cong logic do TB lai
     logic   r0_en = 1'b0, r1_en = 1'b0, w0_en = 1'b0, w1_en = 1'b0;
@@ -80,20 +82,20 @@ module tb_clear_eng;
         end else if (t_start >= 0) begin
             k = per - t_start;
             checks++;
-            if (busy !== (k >= 1 && k <= 512)) fail($sformatf("busy = %b o T+%0d", busy, k));
-            if (done !== (k == 512)) fail($sformatf("done = %b o T+%0d", done, k));
+            if (busy !== (k >= 1 && k <= NL)) fail($sformatf("busy = %b o T+%0d", busy, k));
+            if (done !== (k == NL)) fail($sformatf("done = %b o T+%0d", done, k));
             if (!skip_pm) begin
-                if (pm_zero_en !== (k >= 1 && k <= 512)) fail($sformatf("pm_zero_en = %b o T+%0d", pm_zero_en, k));
-                if (k >= 1 && k <= 512 && int'(pm_zero_addr) != k - 1)
+                if (pm_zero_en !== (k >= 1 && k <= NL)) fail($sformatf("pm_zero_en = %b o T+%0d", pm_zero_en, k));
+                if (k >= 1 && k <= NL && int'(pm_zero_addr) != k - 1)
                     fail($sformatf("pm_zero_addr = %0d o T+%0d", pm_zero_addr, k));
             end
             if (!skip_cb) begin
-                if (cb_zero_en !== (k >= 1 && k <= 392)) fail($sformatf("cb_zero_en = %b o T+%0d", cb_zero_en, k));
-                if (k >= 1 && k <= 392 && int'(cb_zero_addr) != k - 1)
+                if (cb_zero_en !== (k >= 1 && k <= NC)) fail($sformatf("cb_zero_en = %b o T+%0d", cb_zero_en, k));
+                if (k >= 1 && k <= NC && int'(cb_zero_addr) != k - 1)
                     fail($sformatf("cb_zero_addr = %0d o T+%0d", cb_zero_addr, k));
             end
             if (done === 1'b1) n_done++;
-            if (k >= 513) t_start = -1;
+            if (k >= NL + 1) t_start = -1;
         end
     end
 
@@ -130,7 +132,7 @@ module tb_clear_eng;
         if (neq !== 1'b1) fail("khong dat duoc neq = 1 truoc khi xoa");
     endtask
 
-    // TB dong vai ctrl: start + clr o chu ky T, cho den T+513
+    // TB dong vai ctrl: start + clr o chu ky T, cho den T+NL+1
     task automatic run_clear();
         idle();
         start = 1; clr = 1; t_start = per;
@@ -189,7 +191,7 @@ module tb_clear_eng;
 
     initial begin
         int ks [7];
-        ks = '{1, 2, 391, 392, 393, 511, 512};
+        ks = '{1, 2, NC - 1, NC, NC + 1, NL - 1, NL};
 
         repeat (3) @(negedge clk);
         checks++;
@@ -208,7 +210,7 @@ module tb_clear_eng;
             skip_pm = 1'b1;
             fork
                 begin
-                    wait (u_clr.pm_zero_addr == 9'd300 && u_clr.busy);
+                    wait (u_clr.pm_zero_addr == clrg_t'(9) && u_clr.busy);
                     force pm_zero_en = 1'b0;
                     @(posedge clk); @(negedge clk);   // bo dung mot lan ghi
                     release pm_zero_en;
@@ -219,7 +221,7 @@ module tb_clear_eng;
             skip_cb = 1'b1;
             fork
                 begin
-                    wait (u_clr.cb_zero_addr == 9'd200 && u_clr.busy);
+                    wait (u_clr.cb_zero_addr == clrg_t'(6) && u_clr.busy);
                     force cb_zero_en = 1'b0;
                     @(posedge clk); @(negedge clk);   // bo dung mot lan ghi
                     release cb_zero_en;
@@ -231,7 +233,7 @@ module tb_clear_eng;
 
         // ---- 2. reset giua chung
         foreach (ks[i]) reset_mid(ks[i]);
-        for (int r = 0; r < 10; r++) reset_mid(1 + int'($urandom % 512));
+        for (int r = 0; r < 10; r++) reset_mid(1 + int'($urandom % NL));
 
         // ---- 3. hai CLEAR lien tiep
         fill();

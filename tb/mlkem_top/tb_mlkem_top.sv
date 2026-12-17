@@ -6,7 +6,7 @@
 //   +max=<n>      chay toi da n bai                 +rand        in_valid/out_ready ngau nhien
 //   +seed=<n>     hat giong cho +rand               +maxfail=<n> dung sau n bai sai (mac dinh 5)
 //   +rst_test     truoc moi bai: chay op roi keo rst_n o thoi diem ngau nhien (co khi ca luc dang tu
-//                 xoa), kiem cong ra theo bang 3.6, 513 chu ky tu xoa, start bi bo qua, hai RAM = 0;
+//                 xoa), kiem cong ra theo bang 3.6, CLEAR_LEN + 1 = 17 chu ky tu xoa (D55; truoc 513), start bi bo qua, hai RAM = 0;
 //                 sau do chay lai bai day du (P3.6)
 //   +s5=<n>       moi Decaps dk hop le: chay lai n lan voi 1 bit ngau nhien cua c bi dao; so chu ky
 //                 phai bang dung lan dau, status = 0, 8 nhip ra khac K (S5, P4.2)
@@ -188,7 +188,7 @@ module tb_mlkem_top;
         end
     endtask
 
-    // Tha reset va doi tu xoa: busy = 1 tu R toi R+512, = 0 tu R+513. Co the reset lai giua chung
+    // Tha reset va doi tu xoa: busy = 1 tu R toi R+16, = 0 tu R+17 (D55). Co the reset lai giua chung
     // (re_at >= 0) va dua start (bi bo qua).
     task automatic release_and_clear(input int re_at, input bit pokes);
         int c, n_re;
@@ -207,7 +207,7 @@ module tb_mlkem_top;
                 c = 1;
                 continue;
             end
-            if (pokes && c < 500 && ($urandom % 40) == 0) begin
+            if (pokes && c < int'(CLEAR_LEN) && ($urandom % 4) == 0) begin
                 start = 1'b1;          // core dang ban: phai bo qua
                 op = 3'($urandom);
             end
@@ -215,8 +215,8 @@ module tb_mlkem_top;
             if (c > 2000) begin err("tu xoa khong ket thuc"); break; end
         end
         start = 1'b0;
-        if (c != ($test$plusargs("neg_clr") ? 512 : 513))
-            err($sformatf("tu xoa %0d chu ky, ky vong %0d", c, $test$plusargs("neg_clr") ? 512 : 513));
+        if (c != ($test$plusargs("neg_clr") ? int'(CLEAR_LEN) : int'(CLEAR_LEN) + 1))
+            err($sformatf("tu xoa %0d chu ky, ky vong %0d", c, $test$plusargs("neg_clr") ? int'(CLEAR_LEN) : int'(CLEAR_LEN) + 1));
         if (status !== 3'd0) err("status != 0 sau tu xoa");
         check_rams();
     endtask
@@ -241,7 +241,7 @@ module tb_mlkem_top;
         if ($test$plusargs("neg_ram")) check_rams();     // loi co y: giua op RAM khac 0
         if ($test$plusargs("neg_clean")) check_clean();  // loi co y: giua op regfile, Keccak khac 0
         hold_reset(1 + $urandom % 3);
-        re_at = (($urandom % 3) == 0) ? 32'($urandom % 513) : -1;
+        re_at = (($urandom % 3) == 0) ? 32'($urandom % (CLEAR_LEN + 1)) : -1;
         release_and_clear(re_at, 1'b1);
         active = 1'b0;
         n_rst++;
@@ -443,14 +443,14 @@ module tb_mlkem_top;
         for (int i = 0; i < 8; i++) begin cyc_op[i] = 0; cnt_op[i] = 0; end
         cur = "reset";
 
-        // reset va tu xoa (3.6): busy = 1 toi het R+512, ve 0 tu R+513
+        // reset va tu xoa (3.6): busy = 1 toi het R+16, ve 0 tu R+17 (D55)
         repeat (4) @(posedge clk);
         @(negedge clk);
         rst_n = 1'b1;
         @(posedge clk);
         rcyc = cyc;
         while (busy) @(posedge clk);
-        if (cyc - rcyc != 513) err($sformatf("tu xoa sau reset %0d chu ky, ky vong 513", cyc - rcyc));
+        if (cyc - rcyc != int'(CLEAR_LEN) + 1) err($sformatf("tu xoa sau reset %0d chu ky, ky vong %0d", cyc - rcyc, int'(CLEAR_LEN) + 1));
 
         fn = {"vectors/", suite, "/cases.vec"};
         fd = $fopen(fn, "r");

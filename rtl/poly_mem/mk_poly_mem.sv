@@ -1,8 +1,8 @@
 // poly_mem (spec Ctrl/Mem/HostIF A.1, A.2): 16 slot x 64 word x 48 bit, 2 bank 1R1W.
 // Cac khoi dung 2 cong doc logic (r0, r1) va 2 cong ghi logic (w0, w1); poly_mem
 // tinh bank cho tung cong. rX_data hop le o chu ky sau rX_en.
-// clear_eng ghi 0 truc tiep ca hai bank tai clr_addr (A.5); trong luc do moi bank
-// doc dia chi 0 de thanh ghi doc cua RAM cung ve 0 khi xoa xong (S7).
+// clear_eng ghi 0 truc tiep ca hai bank, moi chu ky mot nhom 32 hang clr_addr (A.5, D55); trong luc do
+// moi bank doc dia chi 0 de thanh ghi doc cua RAM cung ve 0 khi xoa xong (S7).
 module mk_poly_mem
     import mk_pkg::*;
 (
@@ -26,9 +26,9 @@ module mk_poly_mem
     input  slot_t  w1_slot,
     input  widx_t  w1_w,
     input  word_t  w1_data,
-    // ghi 0 tu clear_eng, ca 2 bank cung dia chi
+    // ghi 0 tu clear_eng, ca 2 bank cung nhom 32 hang (D55)
     input  logic   clr_en,
-    input  baddr_t clr_addr
+    input  clrg_t  clr_addr
 );
     logic   r0_bank, r1_bank, w0_bank, w1_bank;
     localparam int unsigned NDUP = 4;    // ban sao thanh ghi chon bank, moi ban lai 1 he so (D50)
@@ -54,9 +54,7 @@ module mk_poly_mem
         word_t  wd, rd;
 
         always_comb begin
-            if (clr_en) begin
-                we = 1'b1;  wa = clr_addr;  wd = '0;
-            end else if (w0_en && w0_bank == 1'(b)) begin
+            if (w0_en && w0_bank == 1'(b)) begin
                 we = 1'b1;  wa = w0_addr;   wd = w0_data;
             end else if (w1_en && w1_bank == 1'(b)) begin
                 we = 1'b1;  wa = w1_addr;   wd = w1_data;
@@ -77,6 +75,8 @@ module mk_poly_mem
             .we   (we),
             .waddr(wa),
             .wdata(wd),
+            .zen  (clr_en),
+            .zgrp (clr_addr),
             .re   (re),
             .raddr(ra),
             .rdata(rd)

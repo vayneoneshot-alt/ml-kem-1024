@@ -61,8 +61,8 @@ module mk_mlkem_top
 
     // ------------------------------------------------------------ xoa
     logic               pm_zero_en, cb_zero_en;
-    baddr_t             pm_zero_addr;
-    logic [CBUF_AW-1:0] cb_zero_addr;
+    clrg_t              pm_zero_addr;
+    clrg_t              cb_zero_addr;
     logic               ce_busy;
 
     mk_clear_eng u_clear (

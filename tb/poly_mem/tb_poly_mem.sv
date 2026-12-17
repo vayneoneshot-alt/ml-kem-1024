@@ -3,7 +3,8 @@
 // doc (gia tri TRUOC khi ghi cung chu ky), cap nhat ref theo ghi, kiem rX_data o canh
 // xuong ke tiep (tre doc 1 chu ky). So sanh bang !== nen X (Icarus) cung bi bat.
 // Bai:
-//   1. xoa qua cong clr (512 chu ky) -> doc ca 1024 word = 0; thanh ghi doc = 0
+//   1. xoa qua cong clr (16 chu ky, moi chu ky mot nhom 32 hang = mot slot, D55) -> doc ca 1024 word = 0;
+//      thanh ghi doc = 0
 //   2. ghi het 1024 word bang w0/w1 (cap w, w^1), doc cheo bang r0/r1
 //   3. 30000 chu ky ngau nhien (cong bat/tat ngau nhien, M1 dung, he so ngau nhien + bien)
 //   4. doc va ghi cung dia chi cung chu ky: doc tra gia tri cu (A.1)
@@ -20,7 +21,7 @@ module tb_poly_mem;
     slot_t  r0_slot = '0, r1_slot = '0, w0_slot = '0, w1_slot = '0;
     widx_t  r0_w = '0, r1_w = '0, w0_w = '0, w1_w = '0;
     word_t  w0_data = '0, w1_data = '0;
-    baddr_t clr_addr = '0;
+    clrg_t  clr_addr = '0;
     word_t  r0_data, r1_data;
 
     mk_poly_mem dut (.*);
@@ -59,9 +60,9 @@ module tb_poly_mem;
         n1_v = r1_en; n1 = r1_en ? ref_m[r1_slot][r1_w] : '0;
         if (tb_bias && n0_v) n0 = n0 ^ 48'h1;
         if (clr_en) begin
-            cs = clr_addr[8:5];
-            ref_m[cs][{clr_addr[4:0], 1'b0}] = '0;
-            ref_m[cs][{clr_addr[4:0], 1'b1}] = '0;
+            // nhom g = baddr 32g..32g+31 = {slot g, w[5:1]} o ca hai bank: ca slot g (D55)
+            cs = slot_t'(clr_addr);
+            for (int w = 0; w < N_WORD; w++) ref_m[cs][w] = '0;
         end
         if (w0_en) begin ref_m[w0_slot][w0_w] = w0_data; n_wr++; end
         if (w1_en) begin ref_m[w1_slot][w1_w] = w1_data; n_wr++; end
@@ -80,11 +81,11 @@ module tb_poly_mem;
         r0_en = 0; r1_en = 0; w0_en = 0; w1_en = 0; clr_en = 0;
     endtask
 
-    // Xoa qua cong clr nhu clear_eng: baddr 0..511, ca 2 bank
+    // Xoa qua cong clr nhu clear_eng: nhom 0..CLEAR_LEN-1, ca 2 bank (D55)
     task automatic clear_all();
         idle();
-        for (int a = 0; a < BANK_DEPTH; a++) begin
-            clr_en = 1; clr_addr = baddr_t'(a);
+        for (int a = 0; a < int'(CLEAR_LEN); a++) begin
+            clr_en = 1; clr_addr = clrg_t'(a);
             step();
         end
         idle();

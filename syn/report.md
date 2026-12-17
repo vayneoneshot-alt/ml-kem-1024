@@ -379,6 +379,27 @@ Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
 
 **Kiểm chức năng:** lint sạch; `poly_alu`, `codec`, `keccak`, `clear_eng`, `poly_mem` khối kèm lỗi cố ý (codec mỗi lệnh +1 chu kỳ); core `--neg` và 8 bộ (kể cả `kat1000`). Chưa chạy Icarus và bản sv2v.
 
+### 2.16. Sau `CLEAR` 32 hàng mỗi chu kỳ (D55)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
+
+| Chỉ số | `m15` | **D55** | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất, làm phẳng | 1,787 ns | **1,691 ns (591,4 MHz)** | −5,4 % |
+| Chu kỳ nhỏ nhất, giữ phân cấp | 1,760 ns | **1,752 ns** | −0,5 % |
+| Diện tích logic | 217,5 kGE | **219,5 kGE (175 190 µm²)** | +0,9 % |
+| Diện tích bộ nhớ | 652,5 kGE | **652,9 kGE** | +0,1 % |
+| Diện tích tổng | 870,0 kGE | **872,4 kGE** | +0,3 % |
+| Flip-flop | 71 047 | **71 042** | −5 |
+| KeyGen, Encaps, Decaps (chu kỳ) | 5 332, 6 404, 8 961 | **4 836, 5 908, 8 465** | −9,3 / −7,7 / −5,5 % |
+| Thời gian KeyGen / Encaps / Decaps | 9,53 / 11,44 / 16,01 µs | **8,18 / 9,99 / 14,31 µs** | −14,2 / −12,7 / −10,6 % |
+
+Bank `poly_mem` 207 356 → 207 599 µm², `c_buf` 105 940 → 105 794 µm²: cổng xóa nhóm gần như không tốn vì dữ liệu ghi 0 dùng chung, mỗi hàng chỉ thêm điều kiện cho phép.
+
+**Đường xấu nhất:** làm phẳng `u_sntt.bcnt_q` → `u_sntt.cf_q` (1,652 ns dữ liệu). Giữ phân cấp: `ctrl ir_q`/`st_q` → RAM, `sample_ntt cfcnt_q` → `cf_q`, RAM → `codec mq`.
+
+**Kiểm chức năng:** lint sạch; `clear_eng`, `poly_mem`, `c_buf`, `ctrl` khối kèm lỗi cố ý (số chu kỳ xóa theo `CLEAR_LEN`); core `--neg` và 8 bộ (kể cả `kat1000`). Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -419,6 +440,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | **Keccak 2 vòng (D52)** | **5 249–5 271 (5 256)** | **6 310–6 332 (6 318)** | **8 831–8 853 (8 839)** | — / 1 436,5 |
 | **+ `L_MM` = 4 (D53)** | **5 313–5 335 (5 320)** | **6 386–6 408 (6 394)** | **8 935–8 957 (8 943)** | — / 1 468,5 |
 | **Đợt xung nhịp D54 (codec +1 mỗi lệnh)** | **5 325–5 347 (5 332)** | **6 396–6 418 (6 404)** | **8 953–8 975 (8 961)** | — / 1 468,5 |
+| **`CLEAR` 17 chu kỳ (D55)** | **4 829–4 851 (4 836)** | **5 900–5 922 (5 908)** | **8 457–8 479 (8 465)** | — / 1 468,5 |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 

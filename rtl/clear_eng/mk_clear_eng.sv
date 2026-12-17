@@ -1,7 +1,7 @@
 // clear_eng (spec Ctrl/Mem/HostIF A.5): ghi 0 vao poly_mem va c_buf.
-// start o chu ky T (cung chu ky ctrl phat xung clr). Chu ky T+1+a (a = 0..511):
-// ghi 0 vao baddr a cua CA HAI bank poly_mem; voi a < 392 ghi 0 vao c_buf[a].
-// done = 1 o chu ky T+512 (lan ghi cuoi); ctrl roi CLEAR o T+513 (513 chu ky).
+// start o chu ky T (cung chu ky ctrl phat xung clr). Chu ky T+1+g (g = 0..CLEAR_LEN-1 = 0..15):
+// ghi 0 vao nhom g (32 hang, D55) cua CA HAI bank poly_mem; voi g < 13 ghi 0 vao nhom g cua c_buf.
+// done = 1 o chu ky T+16 (lan ghi cuoi); ctrl roi CLEAR o T+17 (17 chu ky; truoc D55: 513).
 module mk_clear_eng
     import mk_pkg::*;
 (
@@ -11,14 +11,14 @@ module mk_clear_eng
     output logic               busy,
     output logic               done,
     output logic               pm_zero_en,
-    output baddr_t             pm_zero_addr,
+    output clrg_t              pm_zero_addr,
     output logic               cb_zero_en,
-    output logic [CBUF_AW-1:0] cb_zero_addr
+    output clrg_t              cb_zero_addr
 );
-    localparam baddr_t LAST = baddr_t'(CLEAR_LEN - 1);
+    localparam clrg_t LAST = clrg_t'(CLEAR_LEN - 1);
 
     logic   busy_q;
-    baddr_t addr_q;
+    clrg_t  addr_q;
 
     always_ff @(posedge clk) begin
         if (!rst_n) begin
@@ -37,10 +37,12 @@ module mk_clear_eng
     assign done         = busy_q && (addr_q == LAST);
     assign pm_zero_en   = busy_q;
     assign pm_zero_addr = addr_q;
-    assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_DEPTH);
-    assign cb_zero_addr = CBUF_AW'(addr_q);
+    assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_GRPS);
+    assign cb_zero_addr = addr_q;
 
 `ifndef SYNTHESIS
+    initial if (CLEAR_LEN * CLEAR_ROWS != BANK_DEPTH || CBUF_GRPS > CLEAR_LEN || CLEAR_LEN > (1 << CLRG_W))
+        $fatal(1, "clear_eng: tham so xoa nhom khong khop (D55)");
     always @(posedge clk)
         if (rst_n && start && busy_q) $fatal(1, "ASSERT clear_eng: start khi dang xoa");
 `endif

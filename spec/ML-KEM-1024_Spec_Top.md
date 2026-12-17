@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.10 (bản nháp) |
+| Phiên bản | v0.11 (bản nháp) |
 | Ngày | 2026-12-05 |
 | Trạng thái | Nháp — chờ duyệt |
 | Cơ sở | `ML-KEM-1024_Design_Decisions.md` (D1–D38), FIPS 203 (`01_NIST_FIPS203.pdf`) |
@@ -163,7 +163,7 @@ Khi `rst_n = 0` ở cạnh lên clock, ở chu kỳ kế tiếp các cổng ra c
 | `out_valid` | 0 |
 | `out_data` | 0 |
 
-**Tự xóa sau reset (S7, S8):** sau khi `rst_n` được thả, core tự chạy trình tự xóa của lệnh `CLEAR` (513 chu kỳ, spec Ctrl/Mem/HostIF mục A.5) trước khi nhận op đầu tiên. Gọi `R` là chu kỳ đầu tiên có `rst_n = 1`: `busy = 1` từ lúc reset đến hết chu kỳ `R+512`, `busy = 0` từ chu kỳ `R+513`. Trong thời gian này `start` bị bỏ qua, không có `done`, `status` giữ `0`, `in_ready = 0`, `out_valid = 0`. Nếu `rst_n` xuống lại giữa chừng, trình tự xóa chạy lại từ đầu.
+**Tự xóa sau reset (S7, S8):** sau khi `rst_n` được thả, core tự chạy trình tự xóa của lệnh `CLEAR` (17 chu kỳ từ D55, trước là 513; spec Ctrl/Mem/HostIF mục A.5) trước khi nhận op đầu tiên. Gọi `R` là chu kỳ đầu tiên có `rst_n = 1`: `busy = 1` từ lúc reset đến hết chu kỳ `R+16`, `busy = 0` từ chu kỳ `R+17`. Trong thời gian này `start` bị bỏ qua, không có `done`, `status` giữ `0`, `in_ready = 0`, `out_valid = 0`. Nếu `rst_n` xuống lại giữa chừng, trình tự xóa chạy lại từ đầu.
 
 Phạm vi các thanh ghi được reset: mục 9.
 
@@ -381,7 +381,7 @@ Một lõi Keccak dùng chung nên các phép băm chạy tuần tự (D6). Số
 | S4 | Cờ `neq` (so sánh `c`/`c'`) không được xuất ra ngoài dưới bất kỳ dạng nào (kể cả `status`, thời gian, số nhịp); **PHẢI** bị xóa trước `done` | Alg. 18, Mục 3.3 |
 | S5 | Hằng thời gian: số chu kỳ của Decaps (khi `dk` hợp lệ) **KHÔNG ĐƯỢC** phụ thuộc vào `c = c'` hay không; so sánh `c`/`c'` không dừng sớm; microcode không rẽ nhánh theo dữ liệu bí mật (D23) | D23 |
 | S6 | Ngoại lệ thời gian được phép: SampleNTT (phụ thuộc `ρ`, công khai); đường lỗi kiểm tra đầu vào (kết quả kiểm tra không phải bí mật); phụ thuộc vào `in_valid`/`out_ready` của host | D23, D28 |
-| S7 | Sau mỗi op (kể cả lỗi), **PHẢI** xóa: toàn bộ `poly_mem`, `c_buf`, `regfile`, trạng thái Keccak, thanh ghi của sampler, codec và `poly_alu` (pipeline chứa hệ số bí mật), các cờ (D22). Cơ chế xóa: lệnh `CLEAR`, 513 chu kỳ (spec Ctrl/Mem/HostIF mục A.5) | Mục 3.3 |
+| S7 | Sau mỗi op (kể cả lỗi), **PHẢI** xóa: toàn bộ `poly_mem`, `c_buf`, `regfile`, trạng thái Keccak, thanh ghi của sampler, codec và `poly_alu` (pipeline chứa hệ số bí mật), các cờ (D22). Cơ chế xóa: lệnh `CLEAR`, 17 chu kỳ (D55) (spec Ctrl/Mem/HostIF mục A.5) | Mục 3.3 |
 | S8 | `rst_n` xóa mọi flip-flop (mục 9). Hai RAM `poly_mem` và `c_buf` không reset, nên sau khi thả `rst_n` core **PHẢI** tự xóa cả hai trước khi nhận `start` (mục 3.6), kể cả khi `rst_n` đã cắt ngang một op. **Giới hạn còn lại:** trong lúc `rst_n` còn giữ ở mức `0` (hoặc không có clock), RAM chưa được xóa; hai RAM này không có đường đọc ra cổng ngoài khi core đang reset hoặc đang xóa | Mục 3.3, D30 |
 | S9 | Core thực hiện hàm `*_internal`; `d`, `z`, `m` phải đến từ RBG được phê duyệt khi dùng thật | Mục 3.3, D14 |
 | S10 | SampleNTT không giới hạn số vòng lặp | Appendix B, D28 |
@@ -527,3 +527,4 @@ Mọi kiểm thử **PHẢI** lấy vector từ `vectors/` và gọi theo tên b
 | v0.8 | 2026-12-04 | P1 xong: mô hình tách thành `model/*.py`, assembler, mô hình NTT/ALU theo chu kỳ, vết từng lệnh (10.1, 12); vị trí, định dạng và cách sinh các bộ vector (10.3); ghi chỗ đáp án tính theo FIPS 203 thay vì kyber-py; mục 8 thêm hai trường hợp hệ số ≥ q trong `dk` (D37) |
 | v0.9 | 2026-12-04 | Mục 4.2: RTL top (P3.1), mux chủ sở hữu, assertion T1 |
 | v0.10 | 2026-12-05 | Số tổng hợp chính thức lấy từ FreePDK45 / Nangate45 (D5) |
+| v0.11 | 2026-12-17 | D55: `CLEAR` và tự xóa sau reset 513 → 17 chu kỳ (xóa 32 hàng mỗi chu kỳ) |

@@ -24,7 +24,10 @@ package mk_pkg;
     localparam int unsigned INSTR_W    = 40;
     localparam int unsigned ROM_DEPTH  = 512;
     localparam int unsigned PC_W       = 9;
-    localparam int unsigned CLEAR_LEN  = 512;           // chu ky ghi 0 cua clear_eng (A.5)
+    localparam int unsigned CLEAR_ROWS = 32;            // hang xoa moi chu ky moi RAM (D55)
+    localparam int unsigned CLEAR_LEN  = BANK_DEPTH / CLEAR_ROWS;   // 16 chu ky ghi 0 cua clear_eng (A.5, D55)
+    localparam int unsigned CBUF_GRPS  = (CBUF_DEPTH + CLEAR_ROWS - 1) / CLEAR_ROWS;   // 13 nhom c_buf
+    localparam int unsigned CLRG_W     = 4;             // do rong chi so nhom xoa (16 nhom)
     // do tre bo nhan mod q (spec NTT/ALU 3.2): 0..4 tang thanh ghi.
     // L_MM = 2 la gia tri chot o D38 (so lieu tong hop P2.3); OPT2 (D45) nang len 3 de cat duong tong hop
     // dai nhat (them thanh ghi dau vao cua mmul); OPT4.6 (D53) nang len 4 (thanh ghi phan du Barrett).
@@ -36,6 +39,7 @@ package mk_pkg;
     typedef logic [WIDX_W-1:0]  widx_t;
     typedef logic [BADDR_W-1:0] baddr_t;
     typedef logic [BEAT_W-1:0]  beat_t;
+    typedef logic [CLRG_W-1:0]  clrg_t;      // chi so nhom xoa (D55)
 
     // ------------------------------------------------------------ op, status (spec tong 3.2)
     localparam logic [2:0] OP_KEYGEN = 3'd0;

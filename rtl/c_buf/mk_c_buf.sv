@@ -3,7 +3,8 @@
 // - So sanh (dich CCMP, luon san sang): chu ky 1 chot nhip va doc c_buf[cp], cp++;
 //   chu ky 2 so sanh, neq <- neq | (nhip != c_buf[cp]). Khong dung som (S5).
 // - neq chi noi toi mux KOUT (H2). clr (lenh CLEAR) xoa con tro, pipeline va neq.
-// - zero_en/zero_addr: clear_eng ghi 0 (A.5); dong thoi doc dia chi 0 de thanh ghi doc ve 0.
+// - zero_en/zero_addr: clear_eng ghi 0 nhom 32 hang zero_addr (A.5, D55); dong thoi doc dia chi 0 de thanh
+//   ghi doc ve 0.
 module mk_c_buf
     import mk_pkg::*;
 (
@@ -18,7 +19,7 @@ module mk_c_buf
     input  beat_t              cmp_data,
     // ghi 0 tu clear_eng
     input  logic               zero_en,
-    input  logic [CBUF_AW-1:0] zero_addr,
+    input  clrg_t              zero_addr,
     output logic               neq
 );
     logic [CBUF_AW-1:0] wp_q, cp_q;
@@ -31,9 +32,9 @@ module mk_c_buf
     beat_t              wd, rd;
 
     always_comb begin
-        we = zero_en | wr_en;
-        wa = zero_en ? zero_addr : wp_q;
-        wd = zero_en ? '0 : wr_data;
+        we = wr_en;
+        wa = wp_q;
+        wd = wr_data;
         re = zero_en | cmp_en;
         ra = zero_en ? '0 : cp_q;
     end
@@ -43,6 +44,8 @@ module mk_c_buf
         .we   (we),
         .waddr(wa),
         .wdata(wd),
+        .zen  (zero_en),
+        .zgrp (zero_addr),
         .re   (re),
         .raddr(ra),
         .rdata(rd)

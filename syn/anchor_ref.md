@@ -244,3 +244,15 @@ KeyGen lần đầu nhanh hơn công trình đối chiếu (2,3 %). Chi tiết �
 **Đường xấu nhất của Adams Bridge cắt tỉa:** `ntt_top.hybrid_bf2x2.mlkem_pawm_inst1` (`add_inst_v.sub_n` → `m2_red_reg`, 4,232 ns dữ liệu): nhân Karatsuba và rút gọn trong một tầng. Slack reset async −3,6 ns là ký vật của flow như ở mục 4.
 
 **Giới hạn:** bộ nhớ Adams Bridge vẫn rộng 96 bit/địa chỉ (4 hệ số × 24 bit theo ML-DSA, bước 4.4 thu về 48 bit chưa làm), gồm `mem_inst0` 2 × 640, `mem_inst1` 64, `mem_inst2` 576 word và bộ nhớ `sk` 2 × 584; thiết kế gốc dự kiến dùng SRAM, nên diện tích bộ nhớ flip-flop ở đây phóng đại so với ý đồ của họ. Logic có bus AHB-Lite và register file; Keccak nằm trong `abr_sampler_top` (137,8 kGE gồm cả sampler).
+
+## 15. Cập nhật sau `CLEAR` 17 chu kỳ (D55), cùng flow
+
+| Chỉ số | Core mình `m16` | Đối chiếu `ba62b09` | Adams Bridge cắt tỉa |
+| :--- | ---: | ---: | ---: |
+| Logic, không tính RAM | 219,5 kGE | 584,1 kGE | 258,2 kGE |
+| Bộ nhớ flip-flop | 652,9 kGE | 866,1 kGE | 2 340,0 kGE |
+| Fmax (trước layout) | 591,4 MHz | 602,8 MHz | 234,5 MHz |
+| KeyGen / Encaps / Decaps (chu kỳ) | 4 836 / 5 908 / 8 465 | 5 876 / 6 584 / 8 988 | 6 556 / 7 815 / 10 862 |
+| Thời gian KeyGen / Encaps / Decaps | 8,18 / 9,99 / 14,31 µs | 9,75 / 10,92 / 14,91 µs | 27,95 / 33,32 / 46,32 µs |
+
+Cách đếm chu kỳ như mục 14: mình và đối chiếu gồm truyền host 32 bit và xóa (mình 17, họ 6 chu kỳ); Adams Bridge chỉ tính toán. Sau D55 core mình nhanh hơn đối chiếu ở cả ba phép (0,84 / 0,91 / 0,96 lần thời gian).

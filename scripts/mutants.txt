@@ -45,6 +45,6 @@ s6 ## rtl/sample_ntt/mk_sample_ntt.sv ## (acc1 ? (jcnt_q != 9'd255) : 1'b1) ## (
 r1 ## rtl/regfile/mk_regfile.sv ## if (!rst_n || clr) begin ## if (!rst_n) begin ## clr khong xoa regfile (S7)
 x1 ## rtl/c_buf/mk_c_buf.sv ## neq_q <= neq_q | (cmp_d_q != rd); ## neq_q <= (cmp_d_q != rd); ## neq khong giu (chi word cuoi)
 x2 ## rtl/c_buf/mk_c_buf.sv ## cp_q    <= cp_q + 1'b1; ## cp_q    <= cp_q; ## so moi word voi c[0]
-e1 ## rtl/clear_eng/mk_clear_eng.sv ## assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_DEPTH); ## assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_DEPTH - 1); ## khong xoa word cuoi c_buf (S7)
+e1 ## rtl/clear_eng/mk_clear_eng.sv ## assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_GRPS); ## assign cb_zero_en   = busy_q && (32'(addr_q) < CBUF_GRPS - 1); ## khong xoa nhom cuoi c_buf (S7)
 t1 ## rtl/mlkem_top/mk_mlkem_top.sv ## SQ_CBD:  kc_sq_ready = cbd_in_ready; ## SQ_CBD:  kc_sq_ready = hif_sq_ready; ## mux luong vat: ready sai khoi
 t2 ## rtl/mlkem_top/mk_mlkem_top.sv ## p_r0_en = c_r0_en;  p_r0_slot = c_r0_slot; ## p_r0_en = c_r0_en;  p_r0_slot = a_r0_slot; ## mux poly_mem: codec doc slot cua poly_alu

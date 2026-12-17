@@ -2,9 +2,9 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.27 (bản nháp) |
+| Phiên bản | v0.28 (bản nháp) |
 | Ngày | 2026-12-17 |
-| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D54) |
+| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D55) |
 | Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp (Yosys; số chính thức với Nangate45) (D5, D25) |
 
 ---
@@ -62,7 +62,7 @@ Cần duyệt vì trạng thái hiện là "đề xuất": `uarch_model.py` đã
 | :---: | :--- | :--- |
 | O1 | Tập lệnh microcode | 16 opcode, lệnh 40 bit, ROM 512 × 40, `CALL`/`RET` 1 mức |
 | O4 | Bản đồ bộ nhớ | 16 slot (dùng 14), `baddr = {slot, w[5:1]}`, đọc trễ 1 chu kỳ, `c_buf` 392 × 32, `regfile` 64 × 32 |
-| O5 | Xóa trạng thái | Lệnh `CLEAR` 513 chu kỳ; tự xóa sau reset (phần này đã chốt) |
+| O5 | Xóa trạng thái | Lệnh `CLEAR` 17 chu kỳ (D55; trước 513); tự xóa sau reset (phần này đã chốt) |
 | O6 | Lịch NTT | 1 cặp word/chu kỳ, tầng `len = 2` dùng 2 zeta, chờ hết pipeline giữa các tầng |
 | O12 | Datapath | ROM zeta 128 phần tử, Barrett (5039, 24), BaseMul Karatsuba, Compress nhân hằng 2580335 |
 
@@ -196,6 +196,7 @@ Người dùng duyệt làm tuần tự ba bước; rủi ro thì dừng báo, v
 | OPT4.5 | Sampler tách 9 byte/chu kỳ (D51): `sample_ntt` 3 nhóm, FIFO byte 20, CF 16; Keccak và vắt 64 bit giữ nguyên | **Xong (2026-12-17).** KeyGen 6 242 → 5 740, Encaps 7 315 → 6 814, Decaps 9 979 → 9 478 (đúng mô hình); 2,026 ns (không đổi); logic +2,3 kGE; thời gian KeyGen 12,65 → 11,63 µs. Ước lượng −820 lúc đề xuất là sai mốc, số đúng −500 đã báo trước khi làm |
 | OPT4.6 | Keccak 2 vòng/chu kỳ (D52) và bước C mở rộng (D53): `L_MM` = 4, `pop` của codec và tổng Karatsuba chốt sẵn | **Xong (2026-12-17).** KeyGen 5 740 → 5 320, Encaps 6 814 → 6 394, Decaps 9 478 → 8 943; 2,026 → 1,863 ns; logic 185,1 → 215,6 kGE; thời gian KeyGen 11,63 → 9,91 µs (−14,8 %) |
 | OPT4.7 | Đợt xung nhịp sau `m14` (D54): cờ làn, cổng ghi codec, Compress hai tầng, cờ đệm vắt | **Xong (2026-12-17).** 1,863 → 1,787 ns (ước −9 đến −11 %, đạt −4,1 %); KeyGen 5 320 → 5 332; thời gian KeyGen 9,91 → 9,53 µs |
+| OPT4.8 | `CLEAR` xóa 32 hàng mỗi chu kỳ (D55) | **Xong (2026-12-17).** `CLEAR` 513 → 17; KeyGen 5 332 → 4 836, Encaps 6 404 → 5 908, Decaps 8 961 → 8 465; 1,691 ns; bộ nhớ gần như không đổi; thời gian KeyGen 9,53 → 8,18 µs |
 
 ### OPT3 — Tối ưu chuỗi sinh Â (2026-12-16)
 
@@ -306,3 +307,4 @@ Mỗi mốc kết thúc bằng một commit có tag (`m0` … `m6`) và cập nh
 | v0.25 | 2026-12-17 | OPT4.5 xong (D51, sampler 9 B): KeyGen 5 740, Encaps 6 814, Decaps 9 478 chu kỳ; 2,026 ns; thời gian KeyGen 11,63 µs (`syn/report.md` mục 2.13) |
 | v0.26 | 2026-12-17 | OPT4.6 xong (D52, D53): KeyGen 5 320, Encaps 6 394, Decaps 8 943 chu kỳ; 1,863 ns; thời gian KeyGen 9,91 µs (`syn/report.md` mục 2.14) |
 | v0.27 | 2026-12-17 | OPT4.7 xong (D54): 1,787 ns; KeyGen 5 332, Encaps 6 404, Decaps 8 961 chu kỳ; thời gian KeyGen 9,53 µs (`syn/report.md` mục 2.15) |
+| v0.28 | 2026-12-17 | OPT4.8 xong (D55): `CLEAR` 17 chu kỳ; KeyGen 4 836, Encaps 5 908, Decaps 8 465; 1,691 ns; thời gian KeyGen 8,18 µs (`syn/report.md` mục 2.16) |

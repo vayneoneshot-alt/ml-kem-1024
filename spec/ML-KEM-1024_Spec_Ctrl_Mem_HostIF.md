@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.10 (bản nháp) |
+| Phiên bản | v0.11 (bản nháp) |
 | Ngày | 2026-12-17 |
 | Module RTL | Phần A: `poly_mem`, `c_buf`, `clear_eng` · Phần B: `host_if` (byte mover), `regfile` · Phần C: `ctrl`, ROM microcode |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 |
@@ -117,11 +117,11 @@ So sánh nguyên word 32 bit tương đương so từng byte. Không dừng sớ
 
 Lệnh microcode `CLEAR`:
 1. Chu kỳ đầu: xung `clr` tới `keccak`, `sample_cbd2`, `sample_ntt`, `codec`, `poly_alu`, `regfile`, cờ `neq`, con trỏ `c_buf`.
-2. `clear_eng` ghi 0 vào **cả hai bank song song**, `baddr = 0..511`: **512 chu kỳ**.
-3. Cùng lúc, ghi 0 vào `c_buf[0..391]`: 392 chu kỳ.
-4. `CLEAR` xong khi cả hai đã xong (512 chu kỳ + 1).
+2. `clear_eng` ghi 0 vào **cả hai bank song song**, mỗi chu kỳ một **nhóm 32 hàng** (D55; nhóm g = `baddr` 32g..32g+31 = toàn bộ slot g ở cả hai bank): **16 chu kỳ**. Trước D55: một hàng mỗi chu kỳ, 512 chu kỳ.
+3. Cùng lúc, ghi 0 vào `c_buf` theo nhóm 32 hàng (13 nhóm, nhóm cuối 8 hàng): 13 chu kỳ.
+4. `CLEAR` xong khi cả hai đã xong (16 chu kỳ + 1 = 17).
 
-**Thời gian chi tiết (RTL P2.2, `rtl/clear_eng/mk_clear_eng.sv`):** `ctrl` đặt `start` cùng chu kỳ với xung `clr` (chu kỳ T). Ở chu kỳ T+1+a (a = 0..511): `pm_zero_en = 1`, `pm_zero_addr = a`; với a < 392: `cb_zero_en = 1`, `cb_zero_addr = a`. `busy = 1` từ T+1 đến T+512; `done = 1` chỉ ở T+512; chu kỳ T+513 đã rảnh. Trong lúc ghi 0, `poly_mem` và `c_buf` đọc địa chỉ 0 (đã xóa ở T+1), nên thanh ghi dữ liệu đọc của cả ba RAM cũng bằng 0 khi xong. `start` khi đang xóa là lỗi (assertion).
+**Thời gian chi tiết (RTL P2.2, `rtl/clear_eng/mk_clear_eng.sv`):** `ctrl` đặt `start` cùng chu kỳ với xung `clr` (chu kỳ T). Ở chu kỳ T+1+g (g = 0..15): `pm_zero_en = 1`, `pm_zero_addr = g` (chỉ số nhóm 4 bit); với g < 13: `cb_zero_en = 1`, `cb_zero_addr = g`. `busy = 1` từ T+1 đến T+16; `done = 1` chỉ ở T+16; chu kỳ T+17 đã rảnh. RAM (`mk_ram_1r1w`) có cổng xóa nhóm `zen`/`zgrp`: mỗi hàng thêm điều kiện cho phép, dữ liệu ghi dùng chung (`zen ? 0 : wdata`). Trong lúc ghi 0, `poly_mem` và `c_buf` đọc địa chỉ 0 (đã xóa ở T+1), nên thanh ghi dữ liệu đọc của cả ba RAM cũng bằng 0 khi xong. `start` khi đang xóa là lỗi (assertion).
 
 `CLEAR` luôn xóa toàn bộ 16 slot, kể cả slot không dùng, để thời gian cố định và đơn giản. `ekerr`, `dkerr` được xóa ở lệnh `END` (sau khi chốt `status`).
 
@@ -235,7 +235,7 @@ Ngoài lệnh `MOVE` liên quan host: `in_ready = 0`, `out_valid = 0` (Spec_Top 
 | Trạng thái | Hành vi |
 | :--- | :--- |
 | `IDLE` | `busy = 0`. Khi `start` ở chu kỳ `T`: chốt `op`; `op ≤ 2` → `pc ← ENTRY[op]`, `FETCH`; `op ≥ 3` → `INV` |
-| `RCLR` | Trạng thái reset. `busy = 1`; khi `rst_n = 1` chạy trình tự xóa A.5 một lần (513 chu kỳ) rồi về `IDLE`. `start` bị bỏ qua |
+| `RCLR` | Trạng thái reset. `busy = 1`; khi `rst_n = 1` chạy trình tự xóa A.5 một lần (17 chu kỳ; trước D55: 513) rồi về `IDLE`. `start` bị bỏ qua |
 | `INV` | Chu kỳ `T+1`, `busy = 1`, không làm gì |
 | `FETCH` | Đọc ROM tại `pc` (đọc đồng bộ, 1 chu kỳ) |
 | `EXEC` | Giải mã lệnh, phát xung `start` tới khối liên quan, cấu hình mux |
@@ -247,7 +247,7 @@ Ngoài lệnh `MOVE` liên quan host: `in_ready = 0`, `out_valid = 0` (Spec_Top 
 **RTL (P2.9):** `rtl/ctrl/mk_ctrl.sv`. ROM nạp bằng `$readmemh("rtl/gen/mk_ucode_rom.hex")`, đọc đồng bộ.
 
 - **Thời gian:** `start` ở chu kỳ T → `FETCH` ở T+1 → `EXEC` (phát lệnh) ở T+2. Mỗi lệnh tốn `FETCH` + `EXEC` = 2 chu kỳ, cộng thời gian `WAIT`. Khối báo xong ở chu kỳ D thì lệnh sau phát ở D+2. `KINIT` (cả dạng `SEED`), `NOP`, `BRERR`, `CALL`, `RET` xong ngay ở `EXEC`. `END` ở `EXEC` chu kỳ x thì `done` ở x+1.
-- **`RCLR`:** ở chu kỳ R (đầu tiên có `rst_n = 1`), phát `clr` và `start` cho `clear_eng`; `clear_eng.done` ở R+512; `IDLE` (`busy = 0`) từ R+513.
+- **`RCLR`:** ở chu kỳ R (đầu tiên có `rst_n = 1`), phát `clr` và `start` cho `clear_eng`; `clear_eng.done` ở R+16; `IDLE` (`busy = 0`) từ R+17 (D55).
 - **Lệnh tới khối:** xung `start` (`kc_init` kèm `kc_seed`, `kc_sreg` khi là `SEED`, `km_start`, `mv_start`, `cd_start`, `cbd_start`, `sn_start`, `alu_start`, `ce_start` + `clr`) kèm trường lấy thẳng từ lệnh (C.2). `cd_start` đi cùng `mv_start` khi `MOVE` có nguồn hoặc đích `CODEC`. `MOVE` xong khi đã thấy cả `host_if.done` và `codec.done` (nếu dùng), hai xung có thể đến ở chu kỳ khác nhau.
 - **Chọn chủ sở hữu:** `ctrl` chỉ xuất `pm_sel` (cổng `poly_mem`: 0 `poly_alu`, 1 `codec` khi đang chờ `MOVE`, 2 `sample_cbd2` khi đang chờ `CBD`) và `sq_sel` (luồng vắt Keccak: 0 `host_if`, 1 `sample_cbd2`, 2 `sample_ntt` khi đang chờ `BMS`). Các mux nằm ở top (P3.1).
 - **Cờ:** `ekerr ← 1` khi `codec.err`, `dkerr ← 1` khi `host_if.hcmp_ne`. `neq` không vào `ctrl` (H2).
@@ -478,3 +478,4 @@ Khi `dk` hợp lệ, đường Decaps sau `BRERR` không có rẽ nhánh. Các l
 | v0.8 | 2026-12-16 | OPT3.6, D44: lệnh gộp `SEED` = `KINIT` có seed = 1 (C.2: kmode chuyển sang `[19:18]`; C.3), cổng đọc rộng S của `regfile` (B.1), `ctrl` thêm `kc_seed`, `kc_sreg`. Chương trình 317 → 219 lệnh; mọi phiên PRF và XOF dùng `SEED` |
 | v0.9 | 2026-12-17 | D47: trong `poly_mem`, địa chỉ đọc mỗi bank chọn không qua `r0_en` (`r1` nếu `r1` bật và trúng bank, còn lại `r0`); `r0_en` chỉ còn vào cho phép đọc. Chức năng không đổi (M1 bảo đảm hai cổng không cùng bank) |
 | v0.10 | 2026-12-17 | D50: thanh ghi chọn bank của mỗi cổng đọc `poly_mem` có 4 bản sao (`mk_dup_ff`, `keep_hierarchy`), mỗi bản chọn một hệ số; assertion kiểm các bản sao bằng nhau. Chức năng không đổi |
+| v0.11 | 2026-12-17 | D55: `CLEAR` xóa 32 hàng mỗi chu kỳ (cổng `zen`/`zgrp` của `mk_ram_1r1w`): 513 → 17 chu kỳ, kể cả tự xóa sau reset |

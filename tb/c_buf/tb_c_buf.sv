@@ -2,7 +2,7 @@
 // Mo hinh: mang c_ref, con tro wp/cp, ong so sanh 2 tang. Moi chu ky kiem neq bang !==:
 // lan fire so sanh o chu ky k (chot o canh k+1) lam neq doi o chu ky k+2.
 // Bai:
-//   1. ghi rac, clr + ghi 0 (392 chu ky nhu clear_eng), so 392 nhip 0 -> neq = 0 (M3 phan c_buf)
+//   1. ghi rac, clr + ghi 0 (13 nhom 32 hang nhu clear_eng, D55), so 392 nhip 0 -> neq = 0 (M3 phan c_buf)
 //   2. ghi c ngau nhien co khoang trong, so c' bang nhau co khoang trong -> neq = 0
 //   3. sai 1 bit o nhip 0, 1, 195, 390, 391 va 20 vi tri ngau nhien -> neq len dung chu ky, giu den het
 //   4. nhieu nhip sai; clr xoa neq va con tro; rst_n xoa neq va con tro
@@ -14,7 +14,7 @@ module tb_c_buf;
     logic               clr = 1'b0;
     logic               wr_en = 1'b0, cmp_en = 1'b0, zero_en = 1'b0;
     beat_t              wr_data = '0, cmp_data = '0;
-    logic [CBUF_AW-1:0] zero_addr = '0;
+    clrg_t              zero_addr = '0;
     logic               neq;
 
     mk_c_buf dut (.*);
@@ -40,7 +40,9 @@ module tb_c_buf;
         if (clr) begin
             wp = 0; cp = 0; exp_neq = 0; pipe = 0;
         end else begin
-            if (zero_en) c_ref[zero_addr] = '0;
+            if (zero_en) for (int r = 0; r < int'(CLEAR_ROWS); r++)
+                if (int'(zero_addr) * int'(CLEAR_ROWS) + r < int'(CBUF_DEPTH))
+                    c_ref[int'(zero_addr) * int'(CLEAR_ROWS) + r] = '0;
             if (wr_en) begin c_ref[wp] = wr_data; wp++; end
             if (cmp_en) begin mism = (cmp_data != c_ref[cp]); cp++; n_cmp++; end
         end
@@ -60,12 +62,12 @@ module tb_c_buf;
         while (int'($urandom % 100) < pct) step();
     endtask
 
-    // xoa nhu lenh CLEAR: xung clr roi ghi 0 vao 0..391
+    // xoa nhu lenh CLEAR: xung clr roi ghi 0 vao nhom 0..12 (32 hang moi nhom, D55)
     task automatic clear_all();
         idle(); clr = 1; step();
         idle();
-        for (int a = 0; a < CBUF_DEPTH; a++) begin
-            zero_en = 1; zero_addr = CBUF_AW'(a);
+        for (int a = 0; a < int'(CBUF_GRPS); a++) begin
+            zero_en = 1; zero_addr = clrg_t'(a);
             step();
         end
         idle(); step(); step();
