@@ -292,6 +292,53 @@ Hai chỗ mô hình phải chỉnh khi làm:
 
 **Kết quả khi làm cả hai (D52, D53, OPT4.6):** chu kỳ nhỏ nhất 2,026 → 1,863 ns (tốt hơn ước lượng 1,90 vì chốt sẵn `pop` của codec cắt sâu hơn nhân bản `cop_q`), Keccak không có đường ≥ 1,8 ns. Số chu kỳ KeyGen 5 740 → 5 320 (Keccak 2 vòng bớt gấp đôi mức mô hình vì các lần băm cũng nhanh lên; `L_MM` = 4 tốn đúng +64). Thời gian KeyGen 11,63 → 9,91 µs (−14,8 %), logic +30,5 kGE. Chi tiết: D52, D53, `syn/report.md` mục 2.14.
 
+### 6.8. Rà lại sau `m14`: còn gì để tối ưu xung nhịp và số chu kỳ (2026-12-17, chưa làm)
+
+**Số chu kỳ đi vào đâu** (bộ `basic`, `+prof`, trung bình mỗi phép):
+
+| Hạng mục | KeyGen | Encaps | Decaps |
+| :--- | ---: | ---: | ---: |
+| Đưa vào/ra host (`MOVE` có HOST) | 1 368 | 975 | 1 929 |
+| `BMS` (sinh Â + BaseMul) | 1 469 | 1 469 | 1 470 |
+| NTT / NTT⁻¹ | 1 168 | 584 + 890 | 1 168 + 1 068 |
+| CBD | 600 | 675 | 675 |
+| BMM, ADD, SUB | — | 572 + 408 | 1 144 + 408 + 132 |
+| `CLEAR` | 512 | 512 | 512 |
+| FETCH + EXEC của microcode | 164 | 188 | 234 |
+| Tổng | 5 319 | 6 393 | 8 942 |
+
+Mức sàn đưa vào/ra 32 bit: KeyGen 1 200 nhịp (`d`, `z` vào; `ek` 1 568 B và `dk` 3 168 B ra), Encaps khoảng 800, Decaps khoảng 1 192. Phần dư chủ yếu do Keccak hạ `ab_ready` 12 chu kỳ sau mỗi block khi hấp thụ luồng host (H(`ek`), J(`z‖c`)). Riêng Decaps còn khoảng 740 chu kỳ trên mức sàn, cần đo kỹ hơn trước khi kết luận.
+
+**Họ đường dài ở `m14`** (giữ phân cấp, tính cả setup, `-endpoint_count 1`):
+
+| Họ đường | Trễ | Cách cắt | Giá chu kỳ |
+| :--- | ---: | :--- | :--- |
+| `is_bms` (cờ lệnh, fanout) → mux làn → `dq` / `mmul.bi` | 1,957 / 1,949 ns | Nhân bản cờ chế độ bằng `mk_dup_ff` (như D50) | 0 |
+| `codec cop_q` → dữ liệu ghi RAM (mux Decompress) | 1,941 ns | Chốt giải mã `cop` thành one-hot lúc `start`, hoặc thanh ghi dữ liệu ghi | 0 hoặc +1 mỗi lệnh giải mã |
+| `poly_mem` (bản sao chọn bank) → Compress → `codec y_q` | 1,930 ns | Thanh ghi `r0_data` trước Compress | +1 mỗi lệnh mã hóa |
+| `keccak sqn_q` → `sqb_q` (đệm block vắt) | 1,847 ns | Tách điều kiện nạp đệm, chốt sẵn | 0 |
+| `sample_ntt cfcnt_q` → `cf_q` | 1,731 ns | — | — |
+| `ctrl ir_q` → RAM | 1,704–1,713 ns | — | — |
+| `alu same_q` → `w0_data`; `host_if src_q` → `keccak a_q` | 1,64 ns | — | — |
+| Bộ nhân 12 × 12 trong `mmul` (`bi` → `x1`); `r3` → `w0_data` | 1,59 / 1,58 ns | Sàn của cấu trúc hiện tại | — |
+
+Cắt bốn họ đầu, chu kỳ nhỏ nhất (giữ phân cấp) xuống khoảng 1,73 ns. Sàn tiếp theo khoảng 1,6 ns là bộ nhân 12 × 12 và đuôi butterfly → ghi. Bản làm phẳng thường thấp hơn bản giữ phân cấp khoảng 0,1 ns, nên ước khoảng 1,65–1,70 ns (−9 đến −11 %).
+
+**Các hướng giảm số chu kỳ:**
+
+| Hướng | Ước lợi (KeyGen / Encaps / Decaps) | Giá, rủi ro |
+| :--- | :--- | :--- |
+| `CLEAR` nhiều hàng mỗi chu kỳ (ví dụ 8 hàng mỗi bank: 512 → 64) | −448 mỗi phép | Thêm giải mã ghi theo nhóm hàng (vài kGE). Đổi thời gian tự xóa sau reset (S7, S8: 513 chu kỳ) trong spec và testbench. Rủi ro thấp |
+| Nạp lệnh microcode trước (FETCH chồng lên WAIT của lệnh trước) | khoảng −80 / −90 / −115 | Sửa `ctrl`, mọi bảng thời gian lệnh. Rủi ro thấp đến vừa |
+| Keccak hấp thụ có đệm block (nhận word trong lúc hoán vị) | khoảng −130 / −130 / −260 | Đệm 1 088 bit (khoảng +6 kGE). Rủi ro vừa (quy tắc ổn định `ab_ready`) |
+| Gộp ADD/SUB vào lệnh trước (INTT + ADD, BMM có cộng dồn) | Encaps, Decaps khoảng −200 đến −400 | Thêm lệnh microcode, sửa lịch `poly_alu`. Rủi ro vừa |
+| `ctrl` chạy chồng lệnh (CBD/Keccak song song với ALU) | khoảng −500 đến −900 | Phải phân xử cổng `poly_mem`, theo dõi phụ thuộc. Thay đổi lớn, rủi ro cao |
+| Nạp trước seed cho `BMS` (sàn ALU 78 chu kỳ/đa thức, hiện khoảng 92) | tối đa khoảng −220 | Cần `ctrl` chạy chồng; gộp với hướng trên |
+| Host 64 bit | khoảng −600 KeyGen | Đổi D1 (giao diện), không còn so ngang với đối chiếu |
+| Tăng số làn hoặc 4 bank | NTT và BMM giảm tới một nửa | Đổi D12, sửa lớn `poly_mem`/`poly_alu` |
+
+**Gợi ý thứ tự:** (1) đợt xung nhịp 4 họ đầu, gần như không tốn chu kỳ; (2) `CLEAR` nhanh; (3) nạp lệnh trước và đệm hấp thụ Keccak. Ba bước này ước KeyGen khoảng 5 320 → 4 650 chu kỳ, chu kỳ khoảng 1,7 ns, thời gian KeyGen khoảng 7,9 µs (khoảng 0,81 lần đối chiếu). Các hướng cần `ctrl` chạy chồng lệnh để sau cùng, vì đổi kiến trúc điều khiển.
+
 ## 7. Nguồn
 
 Danh sách đầy đủ, số trích dẫn [13]–[22], xem `../ML-KEM/22119035_ref/report_week2/thesis_gate2_2026-10-10/report_src/refs.md`. Các tên chính:
