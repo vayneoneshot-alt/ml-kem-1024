@@ -381,6 +381,13 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Không chọn:** nhân bản bằng `(* keep *)` trong cùng module (Yosys vẫn gộp, đã thấy ở OPT2); đổi flow để dựng cây đệm (mất khả năng so cùng flow với công trình đối chiếu).
 - **Hệ quả:** chức năng và số chu kỳ không đổi (KeyGen 6 242, Encaps 7 315, Decaps 9 979). Chu kỳ nhỏ nhất (làm phẳng) 2,265 → 2,027 ns; giữ phân cấp 2,175 → 2,076 ns; logic 181,4 → 182,8 kGE; flip-flop +7. Thời gian KeyGen 14,14 → 12,65 µs. `scripts/run_synpdk.sh` sửa cách đếm flip-flop khi netlist có module con (trước đó đếm trùng). Đường xấu nhất còn lại ở cả hai flow: `mmul.t2` → `w0_data` (đuôi Barrett → `madd`/`msub` → mux ghi).
 
+### D51. `sample_ntt` tách 9 byte mỗi chu kỳ (OPT4.5) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** `sample_ntt` tách tối đa 3 nhóm 3 byte mỗi chu kỳ (`NG` 2 → 3, 6 ứng viên); FIFO byte `BB_N` 16 → 20 (vẫn nhận khi `bcnt ≤ BB_N − 8`, tức ≤ 12); FIFO hệ số `CF_N` 12 → 16 (`cfcnt` 5 bit). Cổng vắt giữ 64 bit; Keccak, `ctrl`, microcode và các cổng không đổi.
+- **Lý do:** sau D48–D50, chuỗi sinh Â (lệnh `BMS`) chiếm 22–35 % số chu kỳ mỗi phép. Mô hình `model/xof_cycle.py` cho thấy nút cổ chai là phần tách của sampler (6 byte/chu kỳ, FIFO byte dồn đầy khiến Keccak phải chờ), không phải số lõi Keccak. Lưới cấu hình trên bộ `basic` (chuỗi `BMS` mỗi KeyGen, mô hình): `m12` 2 183; tách 9 B với BB 20, CF 16: 1 683 (−500); thêm vắt 96 bit: 1 681 (−504, gần như không lợi thêm); BB 24: −501; CF 12: −490. Sau thay đổi, Keccak 1 vòng (trung bình khoảng 7 byte/chu kỳ) thành giới hạn, khoảng 105 chu kỳ mỗi đa thức.
+- **Không chọn:** vắt 96 bit (chỉ bớt thêm 4 chu kỳ mỗi phép, phải sửa `keccak`); Keccak 2 vòng (−731 nhưng khoảng +29 kGE, xem D43); nạp trước seed (−665 nhưng `ctrl` phải chạy chồng lệnh).
+- **Ước lượng ban đầu sai:** con số −820 đưa ra trước đó dùng nhầm FIFO byte 12 B (không phải 16 B của RTL) làm mốc. Người dùng đã được báo và vẫn duyệt bản 9 B.
+- **Hệ quả:** KeyGen 6 242 → 5 740, Encaps 7 315 → 6 814, Decaps 9 979 → 9 478 (−8,0 / −6,9 / −5,0 %). `BMS` mỗi KeyGen 2 167,3 → 1 667,5 trên RTL (−499,8, đúng bằng mức giảm của mô hình; mô hình vẫn lệch cố định 16 chu kỳ như ở `m12`). Kiểm khối: một đa thức 95..462 → 65..269 chu kỳ khi nguồn và đích không chặn; sampler đọc thừa tối đa 4 word (trước 3), phần thừa vẫn bị bỏ. Tổng hợp: lần đầu chu kỳ nhỏ nhất (làm phẳng) 2,027 → 2,172 ns vì vòng chèn hệ số vào `CF` viết tuần tự (vị trí ứng viên sau phụ thuộc ứng viên trước, 6 tầng) thành đường xấu nhất `act_q` → `cf_q`; viết lại song song (đếm số ứng viên nhận đứng trước mỗi ứng viên, dồn về đầu rồi ghép một lần sau phần còn lại của `CF`, phần trên `cfcnt` luôn bằng 0, có assertion) thì về 2,026 ns. Giữ phân cấp 2,076 → 2,089 ns (dao động của ABC; đường xấu nhất vẫn `cop_q` của codec → ghi RAM), `sample_ntt` không còn trong 3 000 đường xấu nhất. Logic 182,8 → 185,1 kGE (`sample_ntt` 5 234 → 7 055 µm²), flip-flop +81. Thời gian KeyGen 12,65 → 11,63 µs (−8,1 %).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -491,3 +498,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-17 | Thêm D47 (cổng RAM của `poly_alu` có thanh ghi, OPT-RAM) |
 | 2026-12-17 | Thêm D48 (NTT/NTT⁻¹ radix-4, OPT4.3), D49 (thanh ghi toán hạng BaseMul) |
 | 2026-12-17 | Thêm D50 (nhân bản thanh ghi chọn bank của `poly_mem`, `ci_ready` của codec chốt sẵn; OPT4.4) |
+| 2026-12-17 | Thêm D51 (`sample_ntt` tách 9 byte/chu kỳ, FIFO byte 20, CF 16; OPT4.5) |

@@ -143,7 +143,7 @@ Xếp theo tỷ lệ lợi ích trên công sức, dựa trên số đo ở mụ
 | # | Việc | Nhắm vào | Lợi ích ước lượng | Cái giá |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | SRAM macro thay RAM flip-flop | Diện tích | Phần lớn trong 84 % diện tích (Nangate45 không có SRAM, cần PDK có bộ sinh SRAM, ví dụ SKY130 + OpenRAM) | Đổi bộ đọc RAM sang có độ trễ 1 chu kỳ; phải kiểm lại lịch đọc |
-| 2 | Tăng tốc chuỗi sinh Â: FIFO byte, sampler 6 B, đệm block vắt, vắt 64 bit, ALU 1 chu kỳ/word, Keccak 2 vòng, lệnh gộp `SEED` | Chu kỳ `BMS` (30–41 %) | Đã mô phỏng (mục 6): tới khoảng 2 700 chu kỳ mỗi phép (19–25 %) | Xem mục 6.4 |
+| 2 | Tăng tốc chuỗi sinh Â: FIFO byte, sampler 6 B, đệm block vắt, vắt 64 bit, ALU 1 chu kỳ/word, Keccak 2 vòng, lệnh gộp `SEED` | Chu kỳ `BMS` (30–41 %) | Đã mô phỏng (mục 6): tới khoảng 2 700 chu kỳ mỗi phép (19–25 %). **Đã làm:** OPT3 (D39–D42, D44) và sampler 9 B/chu kỳ (D51, thêm −500 chu kỳ mỗi phép) | Xem mục 6.4; giới hạn còn lại là Keccak 1 vòng (khoảng 7 byte/chu kỳ) |
 | 3 | OPT1: tăng tốc `codec` `ENC12` (**xong**, D46) | `MOVE` có HOST (14–24 %) | Ước lượng khoảng 850 chu kỳ ở KeyGen, khoảng 440 ở Encaps và Decaps. **Đo được:** KeyGen −1 113, Encaps −454, Decaps −453; đường dài nhất 2,969 → 2,611 ns | Thay đổi nhỏ, chỉ trong `codec`; logic +3,0 kGE |
 | 4 | OPT2: thanh ghi trước bộ nhân | Fmax | Đường tới hạn ngắn hơn | Sửa lịch NTT/ALU, `alu_cycle.py` |
 | 5 | Radix-4 / gộp tầng NTT (**xong**, D48) | `NTT` + `INTT` (18–26 %) | Số chu kỳ NTT giảm khoảng một nửa. **Đo được:** NTT 260 → 141, NTT⁻¹ 329 → 173 | Viết lại lịch NTT trong `poly_alu`; bản đồ bank D12 giữ nguyên |

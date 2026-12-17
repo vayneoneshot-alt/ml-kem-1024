@@ -146,3 +146,14 @@ Khoảng cách thời gian KeyGen còn 1,45×, gần như toàn bộ do xung nh�
 | Thời gian KeyGen (µs) | 14,14 | 12,65 | 9,75 | 1,30 |
 
 Chi tiết ở `syn/report.md` mục 2.12.
+
+## 10. Cập nhật sau sampler 9 B (D51), cùng flow
+
+| Chỉ số | Core mình `m12` | Sau sampler 9 B | Đối chiếu | Sau / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 182,8 | 185,1 | 584,1 | 0,32 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 2,027 | 2,026 | 1,659 | 1,22 |
+| KeyGen (chu kỳ) | 6 242 | 5 740 | 5 876 | **0,98** |
+| Thời gian KeyGen (µs) | 12,65 | 11,63 | 9,75 | 1,19 |
+
+Lần đầu số chu kỳ KeyGen thấp hơn công trình đối chiếu; khoảng cách thời gian còn lại nằm ở xung nhịp. Chi tiết ở `syn/report.md` mục 2.13.

@@ -316,6 +316,27 @@ Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
 
 **Kiểm chức năng:** lint sạch; `poly_mem`, `poly_alu`, `clear_eng`, `codec` khối kèm lỗi cố ý (số chu kỳ codec không đổi); core `--neg` và 8 bộ (kể cả `kat1000`), số chu kỳ từng bài giống `m11`. Chưa chạy Icarus và bản sv2v.
 
+### 2.13. Sau sampler 9 B (D51)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
+
+| Chỉ số | `m12` | **Sau sampler 9 B** | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất, làm phẳng | 2,027 ns | **2,026 ns (493,6 MHz)** | 0 |
+| Chu kỳ nhỏ nhất, giữ phân cấp | 2,076 ns | **2,089 ns** | +0,6 % (dao động ABC) |
+| Diện tích logic | 145 903 µm² (182,8 kGE) | **147 745 µm² (185,1 kGE)** | +1,3 % |
+| Diện tích tổng | 835,2 kGE | **837,5 kGE** | +0,3 % |
+| Flip-flop | 70 196 | **70 277** | +81 |
+| `sample_ntt` (giữ phân cấp) | 5 234 µm² | **7 055 µm²** | +35 % |
+| KeyGen, Encaps, Decaps (chu kỳ) | 6 242, 7 315, 9 979 | **5 740, 6 814, 9 478** | −8,0 / −6,9 / −5,0 % |
+| Thời gian KeyGen | 12,65 µs | **11,63 µs** | −8,1 % |
+
+**Lần tổng hợp đầu** cho 2,172 ns (giữ phân cấp 2,135 ns), logic 186,6 kGE: đường xấu nhất bản làm phẳng là `u_sntt.act_q` → `u_sntt.cf_q` (2,133 ns dữ liệu) qua vòng chèn hệ số tuần tự 6 tầng; bản giữ phân cấp thêm họ 192 đường `cfcnt_q` → `cf_q`. Viết lại phần chèn song song (D51) thì `sample_ntt` ra khỏi danh sách 3 000 đường xấu nhất.
+
+**Đường xấu nhất:** làm phẳng `u_alu.g_lane[0].u_bf.u_mmul.x2` → `u_alu.w0_data` (1,988 ns dữ liệu); giữ phân cấp `u_codec/cop_q` → ghi RAM (2,050 ns; 1,95 ns ở `m12`, logic không đổi).
+
+**Kiểm chức năng:** lint sạch; `sample_ntt` khối kèm lỗi cố ý (một đa thức 65..269 chu kỳ, đọc thừa tối đa 4 word); core `--neg` và 8 bộ (kể cả `kat1000`). `BMS` mỗi KeyGen 2 167,3 → 1 667,5, giảm đúng bằng mô hình. Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -352,6 +373,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | **OPT-RAM: cổng RAM `poly_alu` có thanh ghi (D47)** | **7 141–7 217 (7 178)** | **8 514–8 590 (8 551)** | **11 807–11 883 (11 843)** | — |
 | **Radix-4 (D48)** | **6 189–6 265 (6 226)** | **7 258–7 334 (7 295)** | **9 919–9 995 (9 955)** | — |
 | **Radix-4 + thanh ghi toán hạng BaseMul (D49)** | **6 205–6 281 (6 242)** | **7 278–7 354 (7 315)** | **9 943–10 019 (9 979)** | — |
+| **Sampler 9 B/chu kỳ (D51)** | **5 724–5 765 (5 740)** | **6 797–6 838 (6 814)** | **9 462–9 503 (9 478)** | 1 683,5 / 1 667,5 |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 
