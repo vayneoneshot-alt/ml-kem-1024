@@ -388,6 +388,17 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Ước lượng ban đầu sai:** con số −820 đưa ra trước đó dùng nhầm FIFO byte 12 B (không phải 16 B của RTL) làm mốc. Người dùng đã được báo và vẫn duyệt bản 9 B.
 - **Hệ quả:** KeyGen 6 242 → 5 740, Encaps 7 315 → 6 814, Decaps 9 979 → 9 478 (−8,0 / −6,9 / −5,0 %). `BMS` mỗi KeyGen 2 167,3 → 1 667,5 trên RTL (−499,8, đúng bằng mức giảm của mô hình; mô hình vẫn lệch cố định 16 chu kỳ như ở `m12`). Kiểm khối: một đa thức 95..462 → 65..269 chu kỳ khi nguồn và đích không chặn; sampler đọc thừa tối đa 4 word (trước 3), phần thừa vẫn bị bỏ. Tổng hợp: lần đầu chu kỳ nhỏ nhất (làm phẳng) 2,027 → 2,172 ns vì vòng chèn hệ số vào `CF` viết tuần tự (vị trí ứng viên sau phụ thuộc ứng viên trước, 6 tầng) thành đường xấu nhất `act_q` → `cf_q`; viết lại song song (đếm số ứng viên nhận đứng trước mỗi ứng viên, dồn về đầu rồi ghép một lần sau phần còn lại của `CF`, phần trên `cfcnt` luôn bằng 0, có assertion) thì về 2,026 ns. Giữ phân cấp 2,076 → 2,089 ns (dao động của ABC; đường xấu nhất vẫn `cop_q` của codec → ghi RAM), `sample_ntt` không còn trong 3 000 đường xấu nhất. Logic 182,8 → 185,1 kGE (`sample_ntt` 5 234 → 7 055 µm²), flip-flop +81. Thời gian KeyGen 12,65 → 11,63 µs (−8,1 %).
 
+### D52. Keccak 2 vòng mỗi chu kỳ, làm lại (OPT4.6) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** `keccak` tính 2 vòng Keccak-f mỗi chu kỳ (hai lần `kround` nối nhau), hoán vị 12 chu kỳ. Giống hệt RTL của D43; giao diện và chức năng không đổi.
+- **Lý do:** D43 bị bỏ khi chu kỳ còn 3,3 ns và sampler còn chậm. Sau OPT4, đo trên `m13`: một vòng (kèm mux nạp) chỉ 0,939 ns, nên hai vòng vẫn dưới chu kỳ khoảng 2 ns; sampler 9 B (D51) đã đủ nhanh để dùng thêm luồng XOF. Mô hình `xof_cycle.py` dự đoán chuỗi `BMS` −231 chu kỳ mỗi phép.
+- **Hệ quả:** KeyGen 5 740 → 5 256, Encaps 6 814 → 6 318, Decaps 9 478 → 8 839 (khoảng gấp đôi mức dự đoán vì các lần băm H, G, J cũng nhanh lên; riêng `BMS` mỗi KeyGen 1 667,5 → 1 436,5, đúng −231). Đường lỗi `ek` 1 225 → 1 081, `dk` 2 353 → 2 065. `keccak` 59 979 → 82 943 µm² (+28,8 kGE). Tổng hợp riêng (làm phẳng): 2,026 → 2,141 ns; khi gộp với D53 thì Keccak không có đường nào ≥ 1,8 ns. Testbench lõi: bài lỗi cố ý `+neg_ram`, `+neg_clean` dời điểm reset 5000 → 3000 vì KeyGen ngắn lại (chu kỳ 5000 đã rơi vào pha tự xóa RAM).
+
+### D53. `L_MM` = 4, `pop` của codec chốt sẵn, tổng Karatsuba chốt sẵn (OPT4.6, bước C mở rộng) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** (1) `mmul` thêm thanh ghi phần dư `r` (13 bit) trước phép trừ có điều kiện, `L_MM` 3 → 4; lịch `poly_alu` vốn tham số theo `L_MM` nên chỉ sinh lại vết. (2) codec chốt sẵn điều kiện lấy ra `pop = act && giải mã && cnt ≥ 4d` từ trạng thái kế tiếp (như `ci_ready` ở D50), có assertion. (3) `poly_alu` chốt bốn tổng Karatsuba cùng lúc với toán hạng BaseMul ở `pc0`.
+- **Lý do:** liệt kê mọi đường ≥ 1,8 ns của `m13` (`spec/ML-KEM-1024_04_Toi_Uu.md` mục 6.7) cho thấy các họ dồn sát nhau trong 1,9–2,1 ns: `cop_q` → ghi RAM 2,09, `mmul` → `w0_data` 2,05, `b3q` → làn 1,98. Cắt riêng một họ gần như không lợi, nên cắt cả ba; (2) và (3) không tốn chu kỳ.
+- **Không chọn:** thêm thanh ghi trên cổng ghi của codec (tốn chu kỳ, trong khi chốt sẵn `pop` đủ); trễ riêng `a`, `b` trong `bf_unit` để bỏ `madd` khỏi đầu vào (+384 flip-flop).
+- **Hệ quả:** NTT 141 → 145, NTT⁻¹ 173 → 177, BMM 140 → 142, BMS 76 → 78; KeyGen 5 256 → 5 320, Encaps 6 318 → 6 394, Decaps 8 839 → 8 943 (đúng ước lượng +64 / +76 / +104). Gộp với D52: chu kỳ nhỏ nhất (làm phẳng) 2,026 → **1,863 ns**, giữ phân cấp 2,089 → 1,957 ns; logic 185,1 → 215,6 kGE; flip-flop +432. Thời gian KeyGen 11,63 → **9,91 µs** (−14,8 %). Đường xấu nhất còn lại: làm phẳng `codec cop_q` → dữ liệu ghi RAM (1,832 ns dữ liệu, qua mux Decompress); giữ phân cấp `is_bms` (fanout lớn) → mux đầu vào làn → `dq` (1,918 ns).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -499,3 +510,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-17 | Thêm D48 (NTT/NTT⁻¹ radix-4, OPT4.3), D49 (thanh ghi toán hạng BaseMul) |
 | 2026-12-17 | Thêm D50 (nhân bản thanh ghi chọn bank của `poly_mem`, `ci_ready` của codec chốt sẵn; OPT4.4) |
 | 2026-12-17 | Thêm D51 (`sample_ntt` tách 9 byte/chu kỳ, FIFO byte 20, CF 16; OPT4.5) |
+| 2026-12-17 | Thêm D52 (Keccak 2 vòng/chu kỳ, làm lại), D53 (`L_MM` = 4, `pop` codec và tổng Karatsuba chốt sẵn); OPT4.6 |

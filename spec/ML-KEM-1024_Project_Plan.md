@@ -2,9 +2,9 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.25 (bản nháp) |
+| Phiên bản | v0.26 (bản nháp) |
 | Ngày | 2026-12-17 |
-| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D51) |
+| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D53) |
 | Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp (Yosys; số chính thức với Nangate45) (D5, D25) |
 
 ---
@@ -194,6 +194,7 @@ Người dùng duyệt làm tuần tự ba bước; rủi ro thì dừng báo, v
 | OPT4.3 | RTL radix-4 (D48), kèm thanh ghi toán hạng BaseMul (D49) | **Xong (2026-12-17).** NTT 260 → 141, NTT⁻¹ 329 → 173; KeyGen 7 178 → 6 242; 2,179 → 2,265 ns (radix-4 làm dài đường chọn toán hạng, D49 lấy lại một phần); thời gian KeyGen 15,64 → 14,14 µs |
 | OPT4.4 | Xung nhịp bước A + B (D50): nhân bản thanh ghi chọn bank của `poly_mem`; `ci_ready` của codec chốt sẵn | **Xong (2026-12-17).** 2,265 → 2,027 ns, số chu kỳ không đổi; thời gian KeyGen 14,14 → 12,65 µs |
 | OPT4.5 | Sampler tách 9 byte/chu kỳ (D51): `sample_ntt` 3 nhóm, FIFO byte 20, CF 16; Keccak và vắt 64 bit giữ nguyên | **Xong (2026-12-17).** KeyGen 6 242 → 5 740, Encaps 7 315 → 6 814, Decaps 9 979 → 9 478 (đúng mô hình); 2,026 ns (không đổi); logic +2,3 kGE; thời gian KeyGen 12,65 → 11,63 µs. Ước lượng −820 lúc đề xuất là sai mốc, số đúng −500 đã báo trước khi làm |
+| OPT4.6 | Keccak 2 vòng/chu kỳ (D52) và bước C mở rộng (D53): `L_MM` = 4, `pop` của codec và tổng Karatsuba chốt sẵn | **Xong (2026-12-17).** KeyGen 5 740 → 5 320, Encaps 6 814 → 6 394, Decaps 9 478 → 8 943; 2,026 → 1,863 ns; logic 185,1 → 215,6 kGE; thời gian KeyGen 11,63 → 9,91 µs (−14,8 %) |
 
 ### OPT3 — Tối ưu chuỗi sinh Â (2026-12-16)
 
@@ -302,3 +303,4 @@ Mỗi mốc kết thúc bằng một commit có tag (`m0` … `m6`) và cập nh
 | v0.23 | 2026-12-17 | OPT4.2, OPT4.3 xong (D48, D49): NTT radix-4, thanh ghi toán hạng BaseMul. KeyGen 6 242, Encaps 7 315, Decaps 9 979 chu kỳ; 2,265 ns; thời gian KeyGen 14,14 µs (`syn/report.md` mục 2.11) |
 | v0.24 | 2026-12-17 | OPT4.4 xong (D50, bước A + B): 2,027 ns, số chu kỳ không đổi, thời gian KeyGen 12,65 µs (`syn/report.md` mục 2.12) |
 | v0.25 | 2026-12-17 | OPT4.5 xong (D51, sampler 9 B): KeyGen 5 740, Encaps 6 814, Decaps 9 478 chu kỳ; 2,026 ns; thời gian KeyGen 11,63 µs (`syn/report.md` mục 2.13) |
+| v0.26 | 2026-12-17 | OPT4.6 xong (D52, D53): KeyGen 5 320, Encaps 6 394, Decaps 8 943 chu kỳ; 1,863 ns; thời gian KeyGen 9,91 µs (`syn/report.md` mục 2.14) |

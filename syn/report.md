@@ -337,6 +337,28 @@ Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
 
 **Kiểm chức năng:** lint sạch; `sample_ntt` khối kèm lỗi cố ý (một đa thức 65..269 chu kỳ, đọc thừa tối đa 4 word); core `--neg` và 8 bộ (kể cả `kat1000`). `BMS` mỗi KeyGen 2 167,3 → 1 667,5, giảm đúng bằng mô hình. Chưa chạy Icarus và bản sv2v.
 
+### 2.14. Sau Keccak 2 vòng (D52) và bước C mở rộng (D53)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
+
+| Chỉ số | `m13` | Chỉ D52 (làm phẳng) | **D52 + D53** | Thay đổi so với `m13` |
+| :--- | ---: | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất, làm phẳng | 2,026 ns | 2,141 ns | **1,863 ns (536,8 MHz)** | −8,0 % |
+| Chu kỳ nhỏ nhất, giữ phân cấp | 2,089 ns | — | **1,957 ns** | −6,3 % |
+| Diện tích logic | 185,1 kGE | 213,4 kGE | **215,6 kGE (172 019 µm²)** | +16,5 % |
+| Diện tích tổng | 837,5 kGE | 865,7 kGE | **867,6 kGE** | +3,6 % |
+| Flip-flop | 70 277 | 70 284 | **70 709** | +432 |
+| `keccak` (giữ phân cấp) | 59 979 µm² | 82 943 µm² | **82 281 µm²** | +37 % |
+| KeyGen, Encaps, Decaps (chu kỳ) | 5 740, 6 814, 9 478 | 5 256, 6 318, 8 839 | **5 320, 6 394, 8 943** | −7,3 / −6,2 / −5,6 % |
+| Thời gian KeyGen | 11,63 µs | — | **9,91 µs** | −14,8 % |
+| Thời gian Encaps, Decaps | 13,81, 19,20 µs | — | **11,91, 16,66 µs** | −13,7 / −13,2 % |
+
+Cột "chỉ D52" là bản làm phẳng chạy trước khi thêm D53 (bản giữ phân cấp của lần đó bị dừng vì đọc phải mã đã sửa thêm). Khi gộp, Keccak và `sample_ntt` không có đường nào ≥ 1,8 ns.
+
+**Đường xấu nhất:** làm phẳng `u_codec.cop_q[1]` → `u_poly_mem` (dữ liệu ghi, qua mux Decompress của codec; 1,832 ns dữ liệu). Giữ phân cấp `u_alu/is_bms` (cờ lệnh, fanout lớn qua chuỗi đệm) → mux đầu vào làn → `g_d.dq` (1,918 ns), kế đó `is_bms` → `mmul.bi`, rồi `poly_mem` → `codec y_q`.
+
+**Kiểm chức năng:** lint sạch; `keccak`, `mmul`, `bf_unit` (thêm bản `LAT` = 4), `poly_alu` (vết sinh lại với `L_MM` = 4), `codec` khối kèm lỗi cố ý; core `--neg` (điểm reset của `+neg_ram`, `+neg_clean` dời 5000 → 3000) và 8 bộ (kể cả `kat1000`). Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -374,6 +396,8 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | **Radix-4 (D48)** | **6 189–6 265 (6 226)** | **7 258–7 334 (7 295)** | **9 919–9 995 (9 955)** | — |
 | **Radix-4 + thanh ghi toán hạng BaseMul (D49)** | **6 205–6 281 (6 242)** | **7 278–7 354 (7 315)** | **9 943–10 019 (9 979)** | — |
 | **Sampler 9 B/chu kỳ (D51)** | **5 724–5 765 (5 740)** | **6 797–6 838 (6 814)** | **9 462–9 503 (9 478)** | 1 683,5 / 1 667,5 |
+| **Keccak 2 vòng (D52)** | **5 249–5 271 (5 256)** | **6 310–6 332 (6 318)** | **8 831–8 853 (8 839)** | — / 1 436,5 |
+| **+ `L_MM` = 4 (D53)** | **5 313–5 335 (5 320)** | **6 386–6 408 (6 394)** | **8 935–8 957 (8 943)** | — / 1 468,5 |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 

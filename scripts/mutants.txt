@@ -21,7 +21,7 @@ a5 ## rtl/poly_alu/mk_poly_alu.sv ## k1_c = is_ntt ? 7'(64 + 32'(w_c))  : 7'(127
 a6 ## rtl/poly_alu/mk_poly_alu.sv ## lz[l] = coef_t'(INV128); ## lz[l] = coef_t'(INV128 + 1); ## hang so 128^-1 sai
 a7 ## rtl/poly_alu/mk_poly_alu.sv ## iss_bm0  = fe_q && is_bm && !ph_q && (is_bmm || si_valid); ## iss_bm0  = fe_q && is_bm && !ph_q && (is_bmm || 1'b1); ## BMS khong doi he so A
 b1 ## rtl/bf_unit/mk_bf_unit.sv ## assign y    = gs ? msub(b, a) : b; ## assign y    = gs ? msub(a, b) : b; ## GS dao hieu
-m1 ## rtl/mmul/mk_mmul.sv ## assign p  = (r >= (COEF_W+1)'(Q)) ## assign p  = (r > (COEF_W+1)'(Q)) ## [tuong duong] Barrett bo truong hop r = q: r = q buoc a*b chia het cho q, tuc a = 0 hoac b = 0 (q nguyen to, a, b < q), khi do x = 0, t = 0, r = 0
+m1 ## rtl/mmul/mk_mmul.sv ## assign p  = (r3 >= (COEF_W+1)'(Q)) ## assign p  = (r3 > (COEF_W+1)'(Q)) ## [tuong duong] Barrett bo truong hop r = q: r = q buoc a*b chia het cho q, tuc a = 0 hoac b = 0 (q nguyen to, a, b < q), khi do x = 0, t = 0, r = 0
 m2 ## rtl/mmul/mk_mmul.sv ## * (XW+13)'(BARRETT_M); ## * (XW+13)'(BARRETT_M - 1); ## hang so Barrett lech
 k1 ## rtl/keccak/mk_keccak.sv ## KM_G:     rate_c = 6'd18; ## KM_G:     rate_c = 6'd17; ## rate G sai
 k2 ## rtl/keccak/mk_keccak.sv ## suffix_c = kmode_q[1] ? 8'h1F : 8'h06; ## suffix_c = kmode_q[1] ? 8'h1F : 8'h04; ## suffix SHA3 sai

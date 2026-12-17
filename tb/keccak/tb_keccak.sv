@@ -1,7 +1,7 @@
 // Kiem keccak (P2.5, spec Keccak) voi bo vectors/block/keccak/cases.vec
 // (NIST CAVP SHA3-256/512, SHAKE128/256 + bai theo cach core dung; dap an hashlib).
 // - Bai chan: ab_valid / sq_ready luon 1, kiem so chu ky tu init toi sq_valid dau tien
-//   dung bang thoi gian spec muc 5 (hap thu 1/word, PERM PC = 24 chu ky, PAD 1-2).
+//   dung bang thoi gian spec muc 5 (hap thu 1/word, PERM PC = 12 chu ky (D52), PAD 1-2).
 // - Bai le: ab_valid, sq_ready bat tat ngau nhien.
 // - Vat nhieu block (SHAKE do dai ra lon), word cuoi 1-4 byte, block day o word cuoi.
 // - init giua phien (ABSORB, SQUEEZE, PERM), clr giua PERM -> A = 0 (K4), IDLE.
@@ -13,7 +13,7 @@
 // - Bai do dai 0 byte bi bo: giao dien chi nhan ab_nb 1..4 (core khong bam chuoi rong).
 // Loi co y (tb/keccak/neg.txt): +neg_tb, +neg_k1, +neg_seed
 module tb_keccak;
-    localparam int PC = 24;   // so chu ky mot hoan vi (1 vong/chu ky)
+    localparam int PC = 12;   // so chu ky mot hoan vi (2 vong/chu ky, D52)
     import mk_pkg::*;
 
     logic       clk = 1'b0, rst_n = 1'b0, clr = 1'b0, init = 1'b0;

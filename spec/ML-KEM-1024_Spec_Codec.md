@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.8 |
+| Phiên bản | v0.9 |
 | Ngày | 2026-12-17 |
 | Module RTL | `codec` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.4, 5) |
@@ -132,7 +132,7 @@ Hệ số đã nằm trong $[0, q-1]$, đẩy thẳng 12 bit vào `BUF`.
 ### 5.4. RTL (P2.7)
 `rtl/codec/mk_codec.sv`. `start` ở chu kỳ S chốt `cop`, `slot`, `chk`. `done = 1` **cùng chu kỳ** ghi word 63 (giải mã) hoặc truyền nhịp cuối (mã hóa); chu kỳ sau đã rảnh, `BUF` và bộ đếm về 0.
 
-- Giải mã: `ci_ready` tính cả phần lấy ra cùng chu kỳ, `cnt + 32 ≤ 80 + (lấy ? 4d : 0)`. Điều kiện này chỉ dùng thanh ghi nội bộ, không phụ thuộc tín hiệu ngoài, và vẫn giữ quy tắc ổn định.
+- Giải mã: `ci_ready` tính cả phần lấy ra cùng chu kỳ, `cnt + 32 ≤ 80 + (lấy ? 4d : 0)`. Điều kiện này chỉ dùng thanh ghi nội bộ, không phụ thuộc tín hiệu ngoài, và vẫn giữ quy tắc ổn định. Điều kiện lấy ra (`pop = act && giải mã && cnt ≥ 4d`) cũng chỉ dùng thanh ghi nên từ D53 được tính trước một chu kỳ từ trạng thái kế tiếp rồi chốt (`pop_q`), bỏ phép giải mã `d` và so sánh `cnt` khỏi đường `cop_q` → `w0_en` → giải mã ghi của `poly_mem`; assertion so mỗi chu kỳ với công thức.
 - Mã hóa (từ OPT1): đọc `poly_mem` qua `r0` (trễ 1), Compress tổ hợp trên dữ liệu đọc về rồi chốt vào thanh ghi `y_q` (cờ `v_q`), chu kỳ sau mới đẩy vào `BUF`. Đọc word mới khi `cnt + 4d·(1 + pend + v) ≤ 176`, với `pend` là word đang đọc và `v` là word đang nằm ở `y_q`. Điều kiện không tính nhịp sắp ra (phụ thuộc `co_ready` bên ngoài), nên luôn an toàn khi đích dừng.
 
 Số chu kỳ từ `start` tới `done` khi nguồn/đích không chặn (đo ở kiểm khối, bằng nhau với mọi dữ liệu):
@@ -211,3 +211,4 @@ Số chu kỳ của mỗi lệnh chỉ phụ thuộc `cop` và nhịp của ngu�
 | v0.6 | 2026-12-17 | OPT1 (D46): `BUF` 176 bit (giải mã vẫn dùng 80 bit), thanh ghi `y_q` sau Compress. `ENC12` 193 → 99, `CE11` 201 → 91, `CE5` 81 → 67, `CE1` 66 → 67 chu kỳ. Mục 3, 5.4 cập nhật |
 | v0.7 | 2026-12-17 | D47: Compress tính bằng `((x · 2580335) << d) + 1664 · 2580335` (bằng nhau từng bit với công thức mục 4.2, kiểm vét cạn `x` < q), một phép nhân hằng 12 × 22 bit chung cho mọi `d`. Số chu kỳ không đổi |
 | v0.8 | 2026-12-17 | D50: `ci_ready` tính trước một chu kỳ từ trạng thái kế tiếp và chốt lại (vẫn chỉ phụ thuộc thanh ghi nội bộ, giá trị từng chu kỳ không đổi; assertion so với công thức mục 5.4). Số chu kỳ không đổi |
+| v0.9 | 2026-12-17 | D53: điều kiện lấy ra của giải mã (`pop`) chốt sẵn như `ci_ready` (D50). Giá trị từng chu kỳ và số chu kỳ không đổi |

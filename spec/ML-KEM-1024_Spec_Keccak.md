@@ -2,11 +2,11 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.7 |
-| Ngày | 2026-12-16 |
+| Phiên bản | v0.8 |
+| Ngày | 2026-12-17 |
 | Module RTL | `keccak` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.5, 5.5) |
-| Quyết định | D6 (một lõi dùng chung), D7 (1 vòng/chu kỳ; D43 thử 2 vòng rồi bỏ), D23, D41, D42, D44 |
+| Quyết định | D6 (một lõi dùng chung), D7 (1 vòng/chu kỳ, thay bởi D52: 2 vòng/chu kỳ; D43 thử lần đầu rồi bỏ), D23, D41, D42, D44 |
 | Chuẩn | FIPS 202 (Keccak-p[1600,24], SHA3, SHAKE), FIPS 203 Mục 4.1 |
 
 ---
@@ -74,7 +74,7 @@ Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 
 | `A` | 1600 | Trạng thái |
 | `kmode_q` | 2 | Chế độ đã chốt |
 | `pos` | 6 | Chỉ số word trong block hiện tại, `0 .. R−1` (`R` = rate tính bằng word) |
-| `rnd` | 5 | Bộ đếm vòng `0 .. 23` |
+| `rnd` | 5 | Chu kỳ trong hoán vị `0 .. 11`; chu kỳ `rnd` tính vòng `2·rnd` và `2·rnd + 1` (D43) |
 | `phase` | 3 | `IDLE`, `ABSORB`, `PAD`, `PERM`, `SQUEEZE` |
 | `sqb` | 1344 | Đệm block vắt (D41): phần rate của block hiện tại, word cũ nhất ở bit thấp |
 | `sqn` | 6 | Số word còn trong đệm |
@@ -89,30 +89,30 @@ Hai luồng `ab_*` và `sq_*` dùng giao thức valid/ready như Spec_Top mục 
 
 ### 4.1. Hấp thụ
 - `ab_ready = 1` khi và chỉ khi `phase = ABSORB`.
-- Khi nhận word (không phải word cuối, `ab_nb = 4`): `A[word pos] ^= ab_data`; `pos ← pos + 1`. Nếu `pos + 1 = R`: `pos ← 0`, chuyển `PERM`, sau 24 chu kỳ quay lại `ABSORB`.
+- Khi nhận word (không phải word cuối, `ab_nb = 4`): `A[word pos] ^= ab_data`; `pos ← pos + 1`. Nếu `pos + 1 = R`: `pos ← 0`, chuyển `PERM`, sau 12 chu kỳ quay lại `ABSORB`.
 - Khi nhận word cuối (`ab_last = 1`), gọi `nb = ab_nb`:
   1. XOR dữ liệu vào word `pos`. Nếu `nb < 4`, **cùng chu kỳ** XOR suffix vào byte `nb` của word đó.
   2. Nếu `nb = 4`: suffix thuộc word `pos + 1`. Nếu `pos + 1 = R` (block vừa đầy), chạy `PERM` trước rồi suffix vào word 0 của block mới.
   3. Pha `PAD`: XOR suffix (nếu chưa XOR ở bước 1), rồi XOR `0x80` vào byte 3 của word `R − 1`. Mỗi XOR một chu kỳ. Nếu suffix và `0x80` rơi vào cùng byte, kết quả là `suffix ^ 0x80` (tự nhiên do XOR).
-  4. `PERM` 24 chu kỳ, rồi `pos ← 0`, `phase ← SQUEEZE`.
+  4. `PERM` 12 chu kỳ, rồi `pos ← 0`, `phase ← SQUEEZE`.
 
 > Ghi chú: với các đầu vào của ML-KEM-1024 (mục 6) không có trường hợp block đầy đúng ở word cuối, nhưng RTL **PHẢI** xử lý đúng trường hợp này để khối dùng chung được cho mọi độ dài.
 
 ### 4.1b. Nạp seed (D44)
-Khi `init = 1` và `seed = 1`: `A ← 0`, rồi word 0..7 = `seed_data`, word 8 = `seed_imm` (nb byte) với suffix của chế độ ở byte `nb`, word `R − 1` = `0x80000000`; `phase ← PERM`, `ret ← SQUEEZE`. Đây đúng là trạng thái sau khi hấp thụ và pad thông điệp 32 + nb byte (nằm gọn trong 1 block vì `R > 9` ở mọi chế độ dùng seed). `sq_valid` lên ở chu kỳ 25 tính từ chu kỳ `init` (24 chu kỳ hoán vị), so với 8 + 1 + 1 + 24 + 1 = 35 khi hấp thụ từng word và còn phải cộng thời gian của ba lệnh microcode.
+Khi `init = 1` và `seed = 1`: `A ← 0`, rồi word 0..7 = `seed_data`, word 8 = `seed_imm` (nb byte) với suffix của chế độ ở byte `nb`, word `R − 1` = `0x80000000`; `phase ← PERM`, `ret ← SQUEEZE`. Đây đúng là trạng thái sau khi hấp thụ và pad thông điệp 32 + nb byte (nằm gọn trong 1 block vì `R > 9` ở mọi chế độ dùng seed). `sq_valid` lên ở chu kỳ 13 tính từ chu kỳ `init` (12 chu kỳ hoán vị), so với 8 + 1 + 1 + 12 + 1 = 23 khi hấp thụ từng word và còn phải cộng thời gian của ba lệnh microcode.
 
 ### 4.2. Vắt (squeeze)
 Vắt qua đệm block (D41):
 - Ở chu kỳ cuối của `PERM` trước `SQUEEZE`: `sqb ← A'[0 .. 32R−1]` (A' là trạng thái sau chu kỳ đó), `sqn ← R`, `bg ← 1` (hoán vị nền block sau bắt đầu ngay chu kỳ kế tiếp).
 - `sq_valid = 1` khi và chỉ khi `phase = SQUEEZE` và `sqn ≠ 0`; `sq_data = sqb[31:0]`. Khi truyền: `sqb ← sqb >> 32`, `sqn ← sqn − 1`; nếu cùng lúc `sq_two = 1` thì `sqb ← sqb >> 64`, `sqn ← sqn − 2` (D42).
-- Khi `bg = 1`: mỗi chu kỳ một vòng trên `A`; sau vòng 23, `bg ← 0`.
+- Khi `bg = 1`: mỗi chu kỳ hai vòng trên `A`; sau chu kỳ `rnd = 11`, `bg ← 0`.
 - Nếu sau chu kỳ này đệm rỗng và trạng thái sẵn sàng (`bg = 0`, hoặc hoán vị nền xong đúng chu kỳ này): nạp block mới `sqb ← A[0 .. 32R−1]` (lấy kết quả vòng vừa tính nếu vừa xong), `sqn ← R`, `bg ← 1`.
-- Hệ quả: khi khối nhận lấy mỗi chu kỳ một word, vắt liền mạch nếu `R ≥ 24` (XOF 42, SHAKE256 34); với G (R = 18) mỗi block sau chờ 6 chu kỳ. Khi lấy 2 word/chu kỳ (D42), đệm XOF cạn sau 21 chu kỳ, chờ hoán vị nền thêm 3 chu kỳ mỗi block. Bản đầu (v0.2) dừng 24 chu kỳ sau mỗi block.
+- Hệ quả: khi khối nhận lấy mỗi chu kỳ một word, vắt liền mạch nếu `R ≥ 12` (mọi chế độ của ML-KEM, từ D43; với D41 một vòng/chu kỳ thì G chờ 6 chu kỳ mỗi block). Khi lấy 2 word/chu kỳ (D42), đệm XOF cạn sau 21 chu kỳ, hoán vị nền 12 chu kỳ đã xong. Bản đầu (v0.2) dừng 24 chu kỳ sau mỗi block.
 - Keccak không biết độ dài đầu ra. Khối tiêu thụ dừng bằng cách hạ `sq_ready`; microcode kết thúc phiên bằng `init` (phiên mới) hoặc `clr`.
 - Với G và H, microcode **KHÔNG ĐƯỢC** vắt quá 16 word (G) hoặc 8 word (H). Assertion ở byte mover.
 
 ### 4.3. Permutation Keccak-f[1600]
-Mỗi chu kỳ trong `PERM` tính một vòng `Rnd(A, rnd)` tổ hợp và ghi lại `A`; sau vòng `rnd = 23` thoát `PERM`. Với `x, y` lấy mod 5, phép quay `ROT` sang trái trong lane 64 bit:
+Mỗi chu kỳ trong `PERM` tính hai vòng tổ hợp nối tiếp `Rnd(Rnd(A, 2·rnd), 2·rnd + 1)` và ghi lại `A` (D43); sau chu kỳ `rnd = 11` (vòng 23) thoát `PERM`. Với `x, y` lấy mod 5, phép quay `ROT` sang trái trong lane 64 bit:
 
 | Bước | Công thức |
 | :--- | :--- |
@@ -152,9 +152,9 @@ Mỗi chu kỳ trong `PERM` tính một vòng `Rnd(A, rnd)` tổ hợp và ghi l
 ```text
           init                 word cuối
  IDLE ──────────► ABSORB ───────────────► PAD ──► PERM ──► SQUEEZE
-  ▲                │  ▲  block đầy                 (24)      │  ▲
+  ▲                │  ▲  block đầy                 (12)      │  ▲
   │ clr/rst_n      ▼  │                                      ▼  │ hết block
-  └──────────── PERM (24) ◄── (cùng khối PERM)    hoán vị nền (bg, 24)
+  └──────────── PERM (12) ◄── (cùng khối PERM)    hoán vị nền (bg, 12)
 ```
 Trong `SQUEEZE`, hoán vị block sau chạy nền song song với việc vắt từ đệm (D41).
 `init` ở bất kỳ pha nào đưa về `ABSORB` với trạng thái 0.
@@ -167,20 +167,20 @@ Trong `SQUEEZE`, hoán vị block sau chạy nền song song với việc vắt 
 | :--- | :--- |
 | Hấp thụ 1 word | 1 (khi `ab_valid`) |
 | Pha `PAD` | 1–2 |
-| Permutation | 24 |
-| Vắt 1 word | 1 (khi `sq_ready`); giữa hai block: 0 nếu `R ≥ 24` và khối nhận không chặn (D41) |
+| Permutation | 12 (2 vòng/chu kỳ, D43; trước đó 24) |
+| Vắt 1 word | 1 (khi `sq_ready`); giữa hai block: 0 nếu `R ≥ 12` và khối nhận không chặn (D41, D43) |
 
 Thời gian Keccak chỉ phụ thuộc độ dài thông điệp và nhịp của nguồn/đích, **không phụ thuộc giá trị dữ liệu** (D23).
 
-**Thời gian của RTL (P2.5)**, khi nguồn luôn có word (`ab_valid = 1`): gọi chu kỳ có `init = 1` là chu kỳ 0, thông điệp n word, word cuối nb byte. Chu kỳ 1 là `ABSORB`; mỗi word mất 1 chu kỳ, cộng 24 sau mỗi word làm đầy block (trừ word cuối). Sau word cuối:
+**Thời gian của RTL (P2.5)**, khi nguồn luôn có word (`ab_valid = 1`): gọi chu kỳ có `init = 1` là chu kỳ 0, thông điệp n word, word cuối nb byte. Chu kỳ 1 là `ABSORB`; mỗi word mất 1 chu kỳ, cộng 12 sau mỗi word làm đầy block (trừ word cuối). Sau word cuối:
 
 | Word cuối | Thêm trước `PERM` cuối |
 | :--- | :--- |
 | nb < 4 (suffix XOR cùng chu kỳ) | `PAD` 1 chu kỳ (chỉ `0x80`) |
 | nb = 4, block chưa đầy | `PAD` 2 chu kỳ (suffix, rồi `0x80`) |
-| nb = 4, block vừa đầy | `PERM` 24, rồi `PAD` 2 chu kỳ |
+| nb = 4, block vừa đầy | `PERM` 12, rồi `PAD` 2 chu kỳ |
 
-Sau đó `PERM` 24 chu kỳ, rồi `sq_valid = 1`. Ví dụ H(ek): 392 word, 11 block đầy, word cuối nb = 4 ở pos 17: `sq_valid` lên ở chu kỳ 392 + 11·24 + 2 + 24 + 1 = 683. Testbench kiểm công thức này trên mọi bài có nhịp đều.
+Sau đó `PERM` 12 chu kỳ, rồi `sq_valid = 1`. Ví dụ H(ek): 392 word, 11 block đầy, word cuối nb = 4 ở pos 17: `sq_valid` lên ở chu kỳ 392 + 11·12 + 2 + 12 + 1 = 539 (một vòng/chu kỳ: 683). Testbench kiểm công thức này trên mọi bài có nhịp đều.
 
 ---
 
@@ -195,7 +195,7 @@ Sau đó `PERM` 24 chu kỳ, rồi `sq_valid = 1`. Ví dụ H(ek): 392 word, 11 
 | PRF(σ/r, N) | 32 + 1 | 8 + `KIMM` 1 B | 0 + 1 | 32 (128 B, trong 1 block) |
 | XOF(ρ, a, b) | 32 + 2 | 8 + `KIMM` 2 B | 0 + 1 | ~118 trung bình (≈ 2,8 block), không giới hạn |
 
-Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_ready` 24 chu kỳ, kéo theo `in_ready = 0` (Spec_Top BP1).
+Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_ready` 12 chu kỳ, kéo theo `in_ready = 0` (Spec_Top BP1).
 
 ---
 
@@ -223,3 +223,4 @@ Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_rea
 | v0.5 | 2026-12-16 | OPT3.5, D43: 2 vòng Keccak-f mỗi chu kỳ, hoán vị 12 chu kỳ; mọi bảng thời gian (mục 4, 5, 6) đổi 24 → 12. Giao diện và chức năng không đổi |
 | v0.6 | 2026-12-16 | OPT3.6, D44: nạp seed một chu kỳ (cổng `seed`, `seed_data`, `seed_imm`, `seed_nb`, mục 4.1b), assertion K7; testbench chạy thêm mỗi bài SHAKE 33/34 byte bằng nạp seed |
 | v0.7 | 2026-12-16 | Bỏ D43: quay lại 1 vòng/chu kỳ (hoán vị 24 chu kỳ) vì 2 vòng tốn khoảng 30 000 µm² mà chỉ bớt khoảng 450 chu kỳ KeyGen. Mọi bảng thời gian về lại như v0.4; nạp seed (v0.6) giữ nguyên |
+| v0.8 | 2026-12-17 | OPT4.6, D52: làm lại 2 vòng Keccak-f mỗi chu kỳ (hoán vị 12 chu kỳ) sau khi chu kỳ xuống khoảng 2 ns (một vòng chỉ 0,94 ns) và sampler 9 B (D51) đủ nhanh để dùng thêm luồng XOF. Mọi bảng thời gian như v0.6. Giao diện và chức năng không đổi |

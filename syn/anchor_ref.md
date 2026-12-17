@@ -157,3 +157,14 @@ Chi tiết ở `syn/report.md` mục 2.12.
 | Thời gian KeyGen (µs) | 12,65 | 11,63 | 9,75 | 1,19 |
 
 Lần đầu số chu kỳ KeyGen thấp hơn công trình đối chiếu; khoảng cách thời gian còn lại nằm ở xung nhịp. Chi tiết ở `syn/report.md` mục 2.13.
+
+## 11. Cập nhật sau Keccak 2 vòng và `L_MM` = 4 (D52, D53), cùng flow
+
+| Chỉ số | Core mình `m13` | Sau D52 + D53 | Đối chiếu | Sau / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 185,1 | 215,6 | 584,1 | 0,37 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 2,026 | 1,863 | 1,659 | 1,12 |
+| KeyGen (chu kỳ) | 5 740 | 5 320 | 5 876 | 0,91 |
+| Thời gian KeyGen (µs) | 11,63 | 9,91 | 9,75 | **1,02** |
+
+Thời gian KeyGen gần bằng công trình đối chiếu (chậm hơn 1,6 %), với logic khoảng 37 % của họ. Chi tiết ở `syn/report.md` mục 2.14.

@@ -6,7 +6,7 @@ Lõi SystemVerilog thực hiện trọn vẹn ba phép của ML-KEM-1024: KeyGen
 
 ## Đặc điểm
 
-- Một lõi Keccak dùng chung (1 vòng mỗi chu kỳ) cho SHA3-256, SHA3-512, SHAKE128, SHAKE256.
+- Một lõi Keccak dùng chung (2 vòng mỗi chu kỳ, D52) cho SHA3-256, SHA3-512, SHAKE128, SHAKE256.
 - NTT radix-2 với 4 butterfly, rút gọn Barrett; bộ nhớ đa thức 2 bank, mỗi bank 1 cổng đọc và 1 cổng ghi.
 - Ma trận Â sinh ngay khi cần, không lưu.
 - Điều khiển bằng microcode (ROM 40 bit, 16 opcode), assembler và mô hình tham chiếu viết bằng Python.

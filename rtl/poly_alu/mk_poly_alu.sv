@@ -301,6 +301,7 @@ module mk_poly_alu
     word_t fw, gw, gq, fq, fs_q, fs1_q;
     coef_t a0, a1, b0, b1, a2, a3, b2, b3;
     coef_t a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q;   // toan hang tang A da chot (0 neu khong co cap)
+    coef_t sa0q, sb0q, sa1q, sb1q;                   // tong Karatsuba da chot (D53): a0+a1, b0+b1, a2+a3, b2+b3
     // ket qua tang A da chot: P0, P1, P2 (cap 1 cua BMS: p*b_q)
     coef_t p0_q, p1_q, p2_q, p0b_q, p1b_q, p2b_q;
 
@@ -322,12 +323,12 @@ module mk_poly_alu
         if (is_bm) begin
             lz[0] = a0q;            lb[0] = b0q;               // P0 = a0*b0
             lz[1] = a1q;            lb[1] = b1q;               // P1 = a1*b1
-            lz[2] = madd(a0q, a1q); lb[2] = madd(b0q, b1q);    // P2 (Karatsuba)
+            lz[2] = sa0q;           lb[2] = sb0q;              // P2 (Karatsuba, tong chot san D53)
             la[3] = p0_q; lb[3] = p1_q; lz[3] = gam;           // c0 = P0 + P1*gamma
             if (is_bms) begin                                  // cap 1 (he so 2, 3)
                 lz[4] = a2q;            lb[4] = b2q;
                 lz[5] = a3q;            lb[5] = b3q;
-                lz[6] = madd(a2q, a3q); lb[6] = madd(b2q, b3q);
+                lz[6] = sa1q;           lb[6] = sb1q;
                 la[7] = p0b_q; lb[7] = p1b_q; lz[7] = gamb;
             end
         end else begin
@@ -405,6 +406,7 @@ module mk_poly_alu
             for (int i = 0; i < int'(NDD); i++) dd[i] <= '0;
             gq <= '0; fq <= '0; fs_q <= '0;
             {a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q} <= '0;
+            {sa0q, sb0q, sa1q, sb1q} <= '0;
             p0_q <= '0; p1_q <= '0; p2_q <= '0; c0_q <= '0;
             p0b_q <= '0; p1b_q <= '0; p2b_q <= '0; c0b_q <= '0;
             h0_q <= '0; aq <= '0; capa_q <= 1'b0; aw_q <= '0;
@@ -441,6 +443,9 @@ module mk_poly_alu
             // toan hang tang A (D49): chon theo cap o pc0, vao lan o pcA
             if (pc0.v) {a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q} <= {a0, a1, b0, b1, a2, a3, b2, b3};
             else       {a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q} <= '0;
+            // tong Karatsuba chot cung luc (D53): bo mot phep cong mod q khoi duong toan hang -> lan
+            if (pc0.v) {sa0q, sb0q, sa1q, sb1q} <= {madd(a0, a1), madd(b0, b1), madd(a2, a3), madd(b2, b3)};
+            else       {sa0q, sb0q, sa1q, sb1q} <= '0;
             p0_q <= lao[0]; p1_q <= lao[1]; p2_q <= lao[2];
             p0b_q <= lao[4]; p1b_q <= lao[5]; p2b_q <= lao[6];
             c1d[0] <= c1pre; c1db[0] <= c1preb;

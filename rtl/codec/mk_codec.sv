@@ -139,8 +139,10 @@ module mk_codec
     endfunction
     /* verilator lint_on UNUSEDSIGNAL */
 
-    logic ci_rdy_q;
-    assign pop_d    = act_q && !enc && (cnt_q >= 8'(d4));
+    logic ci_rdy_q, pop_q;
+    // pop_d chi phu thuoc thanh ghi (act, cop, cnt) nen cung chot san tu trang thai ke tiep (D53):
+    // bo giai ma d4 + so sanh cnt khoi duong cop_q -> w0_en -> giai ma ghi cua poly_mem
+    assign pop_d    = pop_q;
     assign ci_ready = ci_rdy_q;
     assign ci_fire  = ci_valid && ci_ready;
     assign w0_en    = pop_d;
@@ -222,6 +224,12 @@ module mk_codec
         else                ci_rdy_q <= 1'b0;
     end
 
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr || start) pop_q <= 1'b0;                        // start: cnt = 0 < 4d
+        else if (act_q)             pop_q <= !done && !enc && (cnt_n >= 8'(d4));
+        else                        pop_q <= 1'b0;
+    end
+
 `ifndef SYNTHESIS
     // C1 (so nhip, so word), C2 (cnt = 0 khi xong), C3 (he so ghi < q), C4 (err), tran BUF,
     // he so doc vao < q, quy tac on dinh ci_ready / co_valid, start khi dang chay, cop hop le
@@ -233,6 +241,8 @@ module mk_codec
             if (start && act_q) $fatal(1, "ASSERT codec: start khi dang chay");
             if (ci_rdy_q != rdy_f(act_q, cop_q, cnt_q, bc_q))
                 $fatal(1, "ASSERT codec: ci_ready chot san lech cong thuc (D50)");
+            if (pop_q != (act_q && !enc && (cnt_q >= 8'(d4))))
+                $fatal(1, "ASSERT codec: pop_d chot san lech cong thuc (D53)");
             if (start && cop[2]) $fatal(1, "ASSERT codec: cop = %0d khong hop le", cop);
             if (act_q && cnt_q > (enc ? 8'(BUFW) : 8'(DECW))) $fatal(1, "ASSERT codec: tran BUF (cnt = %0d)", cnt_q);
             if (done && (pend_q || v_q)) $fatal(1, "ASSERT codec: xong khi con word tren duong");

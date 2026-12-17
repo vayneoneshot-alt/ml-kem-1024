@@ -290,6 +290,8 @@ Hai chỗ mô hình phải chỉnh khi làm:
 
 **Bước D** (đo vòng Keccak). Đường `keccak.a_q` → `a_q` (một vòng kèm mux nạp) là 0,939 ns dữ liệu. Hai vòng mỗi chu kỳ ước khoảng 1,6–1,8 ns, dưới chu kỳ hiện tại; D43 bị bỏ khi chu kỳ còn 3,3 ns. Theo mô hình `xof_cycle.py`, Keccak 2 vòng cộng sampler 9 B cho −731 chu kỳ mỗi phép so với `m12`, tức thêm khoảng −231 so với `m13` (KeyGen khoảng 5 510, −4 %). Giá: khoảng +28,6 kGE (số đo D43, +15 % logic), và đường hai vòng nằm sát bức tường 1,9 ns nên có rủi ro xung nhịp.
 
+**Kết quả khi làm cả hai (D52, D53, OPT4.6):** chu kỳ nhỏ nhất 2,026 → 1,863 ns (tốt hơn ước lượng 1,90 vì chốt sẵn `pop` của codec cắt sâu hơn nhân bản `cop_q`), Keccak không có đường ≥ 1,8 ns. Số chu kỳ KeyGen 5 740 → 5 320 (Keccak 2 vòng bớt gấp đôi mức mô hình vì các lần băm cũng nhanh lên; `L_MM` = 4 tốn đúng +64). Thời gian KeyGen 11,63 → 9,91 µs (−14,8 %), logic +30,5 kGE. Chi tiết: D52, D53, `syn/report.md` mục 2.14.
+
 ## 7. Nguồn
 
 Danh sách đầy đủ, số trích dẫn [13]–[22], xem `../ML-KEM/22119035_ref/report_week2/thesis_gate2_2026-10-10/report_src/refs.md`. Các tên chính:

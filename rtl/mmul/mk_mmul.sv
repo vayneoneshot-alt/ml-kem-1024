@@ -9,6 +9,8 @@
 //   2: thanh ghi sau x va sau t
 //   3: nhu 2, them thanh ghi DAU VAO (a, b) truoc phep nhan 12 x 12 (OPT2, D45): cat duong
 //      "chon toan hang -> y -> nhan" cua bf_unit (syn/report.md muc 2.7)
+//   4: nhu 3, them thanh ghi phan du r truoc phep tru co dieu kien (OPT4.6, D53): cat duong
+//      "t*q, tru, so sanh -> madd/msub -> mux ghi" cua poly_alu
 // Pipeline luon chay (khong co enable); rst_n va clr xoa moi thanh ghi.
 module mk_mmul
     import mk_pkg::*;
@@ -25,14 +27,14 @@ module mk_mmul
     localparam int unsigned XW = 2 * COEF_W;            // 24
 
     localparam int unsigned LIN = (LAT >= 3) ? 1 : 0;  // co thanh ghi dau vao
-    localparam int unsigned LC  = LAT - LIN;           // so tang trong loi (0..2)
+    localparam int unsigned LC  = LAT - LIN;           // so tang trong loi (0..3)
 
     coef_t             ai, bi;                          // dau vao sau thanh ghi (neu co)
     logic [XW-1:0]     x0, x1, x2;
     logic [COEF_W-1:0] t1, t2;
     logic [XW+12:0]    xm;                              // x * 5039 < 2^37
     logic [XW-1:0]     tq;
-    logic [COEF_W:0]   r;
+    logic [COEF_W:0]   r, r3;
 
     // ---- thanh ghi dau vao (chi LAT = 3)
     if (LIN == 1) begin : g_in
@@ -84,10 +86,20 @@ module mk_mmul
     // ---- tang 2: phan du va tru co dieu kien
     assign tq = XW'(t2) * XW'(Q);
     assign r  = (COEF_W+1)'(x2 - tq);
-    assign p  = (r >= (COEF_W+1)'(Q)) ? coef_t'(r - (COEF_W+1)'(Q)) : coef_t'(r);
+
+    if (LC >= 3) begin : g_r3
+        always_ff @(posedge clk) begin
+            if (!rst_n || clr) r3 <= '0;
+            else               r3 <= r;
+        end
+    end else begin : g_n3
+        assign r3 = r;
+    end
+
+    assign p  = (r3 >= (COEF_W+1)'(Q)) ? coef_t'(r3 - (COEF_W+1)'(Q)) : coef_t'(r3);
 
 `ifndef SYNTHESIS
-    initial if (LAT > 3) $fatal(1, "mk_mmul: LAT = %0d, chi ho tro 0..3", LAT);
+    initial if (LAT > 4) $fatal(1, "mk_mmul: LAT = %0d, chi ho tro 0..4", LAT);
     always @(posedge clk)
         if (rst_n && !clr && (32'(a) >= Q || 32'(b) >= Q))
             $fatal(1, "ASSERT mmul: dau vao >= q (a=%0d b=%0d)", a, b);

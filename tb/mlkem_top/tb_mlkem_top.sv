@@ -233,7 +233,7 @@ module tb_mlkem_top;
         op = 3'(f_op);
         start = 1'b1;
         active = 1'b1;
-        kr = $urandom % 16000;          // KeyGen ~10 800, Decaps ~14 700 chu ky
+        kr = $urandom % 16000;          // KeyGen ~5 300, Decaps ~8 900 chu ky (D52); phan du roi vao sau done
         if ($value$plusargs("rst_at=%d", re_at)) kr = re_at;
         @(negedge clk);
         start = 1'b0;
