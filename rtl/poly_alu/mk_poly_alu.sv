@@ -1,6 +1,9 @@
 // poly_alu (spec NTT/ALU): NTT, NTT^-1, BMS, BMM, ADD, SUB tren poly_mem qua 4 cong logic.
 // Lich bam dung model/alu_cycle.py (D26). Gioc: start o chu ky S; chu ky tuong doi t = 0
 // la S+1 (lan phat doc som nhat). done = 1 o chu ky sau lan ghi cuoi.
+// D47 (OPT-RAM): bon cong poly_mem (r0, r1, w0, w1) ra tu thanh ghi. Lenh doc quyet dinh o t
+// toi RAM o t+1; ket qua ghi tinh o t toi RAM o t+1. Ben trong, moi mo ta "doc o t" duoi day
+// la chu ky RAM doc (= phat + 1); toan bo pipeline sau phat doc tre them 1 chu ky (*_pre).
 //   - Butterfly (CT/GS/SCALE): doc o t, du lieu ve t+1 vao 4 lan bf_unit, ghi o t+1+L_MM.
 //     Giua hai tang NTT cho L_MM+1 chu ky (A3).
 //   - BaseMul: word w bat dau o c0 (doc g qua r0, f qua r1 neu BMM), c0+1 doc dst (acc).
@@ -47,7 +50,7 @@ module mk_poly_alu
     output word_t       w1_data
 );
     localparam int unsigned L   = L_MM;
-    localparam int unsigned GAP = L + 1;          // L_BF - 1 chu ky trong giua hai tang
+    localparam int unsigned GAP = L + 2;          // L_BF - 1 chu ky trong giua hai tang (L_BF = L + 3, D47)
     localparam int unsigned NBM = 2 * L + 3;      // so tang dieu khien cap BaseMul (0 .. 2L+2)
     localparam int unsigned NDD = 2 * L + 2;      // do dai hang doi word dst cu
 
@@ -55,6 +58,7 @@ module mk_poly_alu
 
     // ------------------------------------------------------------ thanh ghi lenh
     logic       busy_q, fe_q;
+    logic       bms_go_q;      // = fe_q && is_bms, chot san cho si_ready (D47, duong tong hop)
     logic [2:0] op_q;
     slot_t      dst_q, a_q, b_q;
     logic       acc_q, same_q;
@@ -123,7 +127,7 @@ module mk_poly_alu
     // ------------------------------------------------------------ phat lenh BaseMul, ADD/SUB
     logic iss_bs, iss_bm0, iss_bm1, iss_as0, iss_as1;
     always_comb begin
-        iss_bs   = fe_q && is_bms && si_valid;               // BMS: 1 word / chu ky
+        iss_bs   = bms_go_q && si_valid;                     // BMS: 1 word / chu ky
         iss_bm0  = fe_q && is_bmm && !ph_q;
         iss_bm1  = fe_q && is_bmm && ph_q;
         iss_as0  = fe_q && is_as && (!same_q || !ph_q);   // doc a (va b neu khac parity)
@@ -131,27 +135,30 @@ module mk_poly_alu
         si_ready = iss_bs;
     end
 
-    // ------------------------------------------------------------ cong doc
+    // ------------------------------------------------------------ cong doc (quyet dinh; ra RAM qua thanh ghi)
+    logic  ir0_en, ir1_en;
+    slot_t ir0_slot, ir1_slot;
+    widx_t ir0_w, ir1_w;
     always_comb begin
-        r0_en = 1'b0; r0_slot = '0; r0_w = '0;
-        r1_en = 1'b0; r1_slot = '0; r1_w = '0;
+        ir0_en = 1'b0; ir0_slot = '0; ir0_w = '0;
+        ir1_en = 1'b0; ir1_slot = '0; ir1_w = '0;
         if (iss_bf) begin
-            r0_en = 1'b1; r0_slot = dst_q; r0_w = w_c;
-            r1_en = (kind_c != K_SCALE); r1_slot = dst_q; r1_w = w2_c;
+            ir0_en = 1'b1; ir0_slot = dst_q; ir0_w = w_c;
+            ir1_en = (kind_c != K_SCALE); ir1_slot = dst_q; ir1_w = w2_c;
         end else if (iss_bs) begin
-            r0_en = 1'b1;  r0_slot = b_q;   r0_w = j_q;         // g[w]
-            r1_en = acc_q; r1_slot = dst_q; r1_w = j_q;         // dst[w] cu (khac bank)
+            ir0_en = 1'b1;  ir0_slot = b_q;   ir0_w = j_q;         // g[w]
+            ir1_en = acc_q; ir1_slot = dst_q; ir1_w = j_q;         // dst[w] cu (khac bank)
         end else if (iss_bm0) begin
-            r0_en = 1'b1; r0_slot = b_q; r0_w = j_q;           // g[w]
-            r1_en = is_bmm; r1_slot = a_q; r1_w = j_q;          // f[w]
+            ir0_en = 1'b1; ir0_slot = b_q; ir0_w = j_q;           // g[w]
+            ir1_en = is_bmm; ir1_slot = a_q; ir1_w = j_q;          // f[w]
         end else if (iss_bm1) begin
-            r0_en = acc_q; r0_slot = dst_q; r0_w = j_q;         // dst[w] cu
+            ir0_en = acc_q; ir0_slot = dst_q; ir0_w = j_q;         // dst[w] cu
         end else if (fe_q && is_as) begin
             if (!same_q) begin
-                r0_en = 1'b1; r0_slot = a_q; r0_w = j_q;
-                r1_en = 1'b1; r1_slot = b_q; r1_w = j_q;
+                ir0_en = 1'b1; ir0_slot = a_q; ir0_w = j_q;
+                ir1_en = 1'b1; ir1_slot = b_q; ir1_w = j_q;
             end else begin
-                r0_en = 1'b1; r0_slot = ph_q ? b_q : a_q; r0_w = j_q;
+                ir0_en = 1'b1; ir0_slot = ph_q ? b_q : a_q; ir0_w = j_q;
             end
         end
     end
@@ -159,11 +166,11 @@ module mk_poly_alu
     // ------------------------------------------------------------ may trang thai phat lenh
     always_ff @(posedge clk) begin
         if (!rst_n || clr) begin
-            busy_q <= 1'b0; fe_q <= 1'b0; op_q <= '0;
+            busy_q <= 1'b0; fe_q <= 1'b0; op_q <= '0; bms_go_q <= 1'b0;
             dst_q <= '0; a_q <= '0; b_q <= '0; acc_q <= 1'b0; same_q <= 1'b0;
             st_q <= '0; j_q <= '0; gap_q <= '0; ph_q <= 1'b0;
         end else if (start) begin
-            busy_q <= 1'b1; fe_q <= 1'b1; op_q <= aop;
+            busy_q <= 1'b1; fe_q <= 1'b1; op_q <= aop; bms_go_q <= aop == AOP_BMS;
             dst_q <= s_dst; a_q <= s_a; b_q <= s_b; acc_q <= acc;
             same_q <= (^s_a) == (^s_b);
             st_q <= '0; j_q <= '0; gap_q <= '0; ph_q <= 1'b0;
@@ -182,7 +189,7 @@ module mk_poly_alu
                     end else j_q <= j_q + 1'b1;
                 end else if (is_bms) begin
                     if (si_valid) begin
-                        if (j_q == 6'd63) fe_q <= 1'b0;
+                        if (j_q == 6'd63) begin fe_q <= 1'b0; bms_go_q <= 1'b0; end
                         else              j_q <= j_q + 1'b1;
                     end
                 end else if (is_bmm || (is_as && same_q)) begin
@@ -220,8 +227,10 @@ module mk_poly_alu
     } bm_t;
 
     localparam int unsigned BP_W = 30, BM_W = 9;   // $bits(bp_t), $bits(bm_t)
-    logic [BP_W-1:0] bp [L+1];   // bp[i]: phat doc o (bay gio - 1 - i); kieu bp_t
+    logic [BP_W-1:0] bp [L+1];   // bp[i]: RAM doc o (bay gio - 1 - i); kieu bp_t
     logic [BM_W-1:0] pc [NBM];   // pc[i]: cap vao tang A o (bay gio - i); kieu bm_t
+    logic [BP_W-1:0] bp_pre;     // D47: thong tin lan phat doc, cho 1 chu ky toi luc RAM doc
+    logic [BM_W-1:0] pc_pre;
     // ban sao cac phan tu dung truong (Icarus 13 chua ho tro mang unpacked cua struct)
     /* verilator lint_off UNUSEDSIGNAL */
     bp_t   bp0, bpL;
@@ -249,7 +258,7 @@ module mk_poly_alu
     logic  lgs;
 
     // BaseMul: toan hang cap hien tai (tang A)
-    word_t fw, gw, gq, fq, fs_q;
+    word_t fw, gw, gq, fq, fs_q, fs1_q;
     coef_t a0, a1, b0, b1, a2, a3, b2, b3;
     // ket qua tang A da chot: P0, P1, P2 (cap 1 cua BMS: p*b_q)
     coef_t p0_q, p1_q, p2_q, p0b_q, p1b_q, p2b_q;
@@ -320,8 +329,8 @@ module mk_poly_alu
     word_t dd [NDD];
     word_t aq;
     logic [2*COEF_W-1:0] h0_q;          // {c1, c0} cua cap 0
-    logic  capa_q;
-    struct packed { logic v; widx_t w; logic last; } aw_q;
+    logic  capa_q, capa_pre;
+    struct packed { logic v; widx_t w; logic last; } aw_q, aw_pre;
 
     assign c1pre  = msub(msub(p2_q, p0_q), p1_q);     // a0*b1 + a1*b0
     assign c1preb = msub(msub(p2b_q, p0b_q), p1b_q);
@@ -330,6 +339,9 @@ module mk_poly_alu
         if (!rst_n || clr) begin
             for (int i = 0; i <= int'(L); i++) bp[i] <= '0;
             for (int i = 0; i < int'(NBM); i++) pc[i] <= '0;
+            bp_pre <= '0; pc_pre <= '0; fs1_q <= '0; capa_pre <= 1'b0; aw_pre <= '0;
+            r0_en <= 1'b0; r0_slot <= '0; r0_w <= '0;
+            r1_en <= 1'b0; r1_slot <= '0; r1_w <= '0;
             for (int i = 0; i <= int'(L); i++) begin c1d[i] <= '0; c1db[i] <= '0; end
             for (int i = 0; i < int'(NDD); i++) dd[i] <= '0;
             gq <= '0; fq <= '0; fs_q <= '0;
@@ -337,17 +349,24 @@ module mk_poly_alu
             p0b_q <= '0; p1b_q <= '0; p2b_q <= '0; c0b_q <= '0;
             h0_q <= '0; aq <= '0; capa_q <= 1'b0; aw_q <= '0;
         end else begin
-            // butterfly: thong tin lan phat doc
-            bp[0] <= iss_bf ? bp_t'({1'b1, kind_c, w_c, w2_c, k1_c, k2_c,
-                                    (j_q == nm1_c) && (st_q == last_st)}) : '0;
+            // cong doc (D47)
+            r0_en <= ir0_en; r0_slot <= ir0_slot; r0_w <= ir0_w;
+            r1_en <= ir1_en; r1_slot <= ir1_slot; r1_w <= ir1_w;
+
+            // butterfly: thong tin lan phat doc (bp_pre), toi bp[0] khi RAM doc xong
+            bp_pre <= iss_bf ? bp_t'({1'b1, kind_c, w_c, w2_c, k1_c, k2_c,
+                                     (j_q == nm1_c) && (st_q == last_st)}) : '0;
+            bp[0] <= bp_pre;
             for (int i = 1; i <= int'(L); i++) bp[i] <= bp[i-1];
 
             // BaseMul: cap 0 vao tang A o chu ky sau doc g/f, cap 1 o chu ky sau doc dst
-            pc[0] <= iss_bs  ? bm_t'({1'b1, 1'b0, j_q, j_q == 6'd63})
-                   : iss_bm0 ? bm_t'({1'b1, 1'b0, j_q, 1'b0})
-                   : iss_bm1 ? bm_t'({1'b1, 1'b1, j_q, j_q == 6'd63}) : '0;
+            pc_pre <= iss_bs  ? bm_t'({1'b1, 1'b0, j_q, j_q == 6'd63})
+                    : iss_bm0 ? bm_t'({1'b1, 1'b0, j_q, 1'b0})
+                    : iss_bm1 ? bm_t'({1'b1, 1'b1, j_q, j_q == 6'd63}) : '0;
+            pc[0] <= pc_pre;
             for (int i = 1; i < int'(NBM); i++) pc[i] <= pc[i-1];
-            if (si_ready) fs_q <= si_data;
+            if (si_ready) fs1_q <= si_data;
+            fs_q <= fs1_q;
             if (pc0.v && !pc0.p) begin
                 gq <= r0_data;
                 fq <= r1_data;
@@ -362,9 +381,11 @@ module mk_poly_alu
             if (pcE.v && !pcE.p) h0_q <= {c1d[L], c0_q};
 
             // ADD/SUB
-            capa_q <= iss_as0 && same_q;
+            capa_pre <= iss_as0 && same_q;
+            capa_q <= capa_pre;
             if (capa_q) aq <= r0_data;
-            aw_q <= iss_as1 ? {1'b1, j_q, j_q == 6'd63} : '0;
+            aw_pre <= iss_as1 ? {1'b1, j_q, j_q == 6'd63} : '0;
+            aw_q <= aw_pre;
         end
     end
 
@@ -385,38 +406,51 @@ module mk_poly_alu
                                                  : madd(word_coef(as_x, i), word_coef(as_y, i));
     end
 
+    logic  iw0_en, iw1_en;
+    slot_t iw0_slot, iw1_slot;
+    widx_t iw0_w, iw1_w;
+    word_t iw0_data, iw1_data;
     always_comb begin
-        w0_en = 1'b0; w0_slot = dst_q; w0_w = '0; w0_data = '0;
-        w1_en = 1'b0; w1_slot = dst_q; w1_w = '0; w1_data = '0;
+        iw0_en = 1'b0; iw0_slot = dst_q; iw0_w = '0; iw0_data = '0;
+        iw1_en = 1'b0; iw1_slot = dst_q; iw1_w = '0; iw1_data = '0;
         wr_last = 1'b0;
         if (bpL.v) begin
-            w0_en = 1'b1; w0_w = bpL.w;
-            w1_en = bpL.kind != K_SCALE; w1_w = bpL.w2;
+            iw0_en = 1'b1; iw0_w = bpL.w;
+            iw1_en = bpL.kind != K_SCALE; iw1_w = bpL.w2;
             wr_last = bpL.last;
             case (bpL.kind)
                 K_PAIR: begin
-                    w0_data = {lao[3], lao[2], lao[1], lao[0]};
-                    w1_data = {lbo[3], lbo[2], lbo[1], lbo[0]};
+                    iw0_data = {lao[3], lao[2], lao[1], lao[0]};
+                    iw1_data = {lbo[3], lbo[2], lbo[1], lbo[0]};
                 end
                 K_LEN2: begin
-                    w0_data = {lbo[1], lbo[0], lao[1], lao[0]};
-                    w1_data = {lbo[3], lbo[2], lao[3], lao[2]};
+                    iw0_data = {lbo[1], lbo[0], lao[1], lao[0]};
+                    iw1_data = {lbo[3], lbo[2], lao[3], lao[2]};
                 end
-                default: w0_data = {lbo[3], lbo[2], lbo[1], lbo[0]};
+                default: iw0_data = {lbo[3], lbo[2], lbo[1], lbo[0]};
             endcase
         end else if (pcE.v && (pcE.p || is_bms)) begin
-            w0_en = 1'b1; w0_w = pcE.w; w0_data = bm_h;
+            iw0_en = 1'b1; iw0_w = pcE.w; iw0_data = bm_h;
             wr_last = pcE.last;
         end else if (aw_q.v) begin
-            w0_en = 1'b1; w0_w = aw_q.w; w0_data = as_h;
+            iw0_en = 1'b1; iw0_w = aw_q.w; iw0_data = as_h;
             wr_last = aw_q.last;
         end
     end
 
-    logic done_q;
+    // cong ghi (D47): ra RAM o chu ky sau; done o chu ky sau lan ghi RAM cuoi
+    logic done_q, done_pre;
     always_ff @(posedge clk) begin
-        if (!rst_n || clr) done_q <= 1'b0;
-        else               done_q <= w0_en && wr_last;
+        if (!rst_n || clr) begin
+            done_q <= 1'b0; done_pre <= 1'b0;
+            w0_en <= 1'b0; w0_slot <= '0; w0_w <= '0; w0_data <= '0;
+            w1_en <= 1'b0; w1_slot <= '0; w1_w <= '0; w1_data <= '0;
+        end else begin
+            done_pre <= iw0_en && wr_last;
+            done_q   <= done_pre;
+            w0_en <= iw0_en; w0_slot <= iw0_slot; w0_w <= iw0_w; w0_data <= iw0_data;
+            w1_en <= iw1_en; w1_slot <= iw1_slot; w1_w <= iw1_w; w1_data <= iw1_data;
+        end
     end
     assign done = done_q;
 
@@ -437,6 +471,7 @@ module mk_poly_alu
                 $fatal(1, "ASSERT A4: BMS dst=%0d, g=%0d cung parity (D42)", s_dst, s_b);
         end
         if (rst_n && si_ready && !si_valid) $fatal(1, "ASSERT A7: si_ready khi si_valid = 0");
+        if (rst_n && !clr && bms_go_q != (fe_q && is_bms)) $fatal(1, "ASSERT poly_alu: bms_go_q lech");
     end
 `endif
 endmodule

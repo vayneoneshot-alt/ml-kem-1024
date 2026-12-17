@@ -2,11 +2,11 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.7 (bản nháp) |
-| Ngày | 2026-12-16 |
+| Phiên bản | v0.9 (bản nháp) |
+| Ngày | 2026-12-17 |
 | Module RTL | `poly_alu` (gồm 8 `bf_unit`: 4 làn dùng chung, 4 làn chỉ cho BMS; ROM zeta, bộ lập lịch) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 (mục 4.3, 4.4, 5) |
-| Quyết định | D8 (4 butterfly), D9 (Barrett), D38, D45 (`L_MM = 3`), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
+| Quyết định | D8 (4 butterfly), D9 (Barrett), D38, D45 (`L_MM = 3`), D47 (cổng RAM có thanh ghi), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
 | Chuẩn | FIPS 203 Alg. 9 (NTT), 10 (NTT⁻¹), 11 (MultiplyNTTs), 12 (BaseCaseMultiply) |
 | Mô hình tham chiếu | `model/alu.py` (chức năng), `model/alu_cycle.py` (theo chu kỳ, D26) — khớp nhau và khớp kyber-py; core chạy với mô hình theo chu kỳ đạt `smoke`, `basic`, `fault` |
 
@@ -163,7 +163,9 @@ $$k = 256/\text{len} - 1 - b$$
 ### 4.3. Phụ thuộc giữa các tầng
 Tính toán tại chỗ; tầng sau đọc word mà tầng trước ghi. Bộ lập lịch **PHẢI** chờ mọi ghi của tầng trước hoàn tất (độ trễ pipeline `L_BF = 1 (đọc RAM) + L_MM + 1 (ghi)`) trước khi phát đọc đầu tiên của tầng sau. Trong một tầng, mỗi word được đọc và ghi đúng một lần nên không có xung đột.
 
-Số chu kỳ đo bằng `model/alu_cycle.py` (từ lệnh đọc đầu tiên tới `done`, `L_BF = L_MM + 2`):
+**Từ D47 (OPT-RAM, 2026-12-17):** bốn cổng `poly_mem` của `poly_alu` ra từ thanh ghi. Lệnh đọc quyết định ở t tới RAM ở t + 1; kết quả ghi tính ở t tới RAM ở t + 1. Vì vậy `L_BF = L_MM + 3`, khoảng chờ giữa hai tầng là `L_MM + 2`, và mọi lệnh dài thêm 1 chu kỳ đầu (đọc) cộng 1 chu kỳ cuối (ghi). Với `L_MM` = 3: NTT 260, NTT⁻¹ 329, BMM 139, BMS 75, ADD/SUB 67 (khác parity) và 131 (cùng parity). Công thức trong testbench: NTT 239 + 7·`L_MM`, NTT⁻¹ 305 + 8·`L_MM`, BMM 133 + 2·`L_MM`. Lý do: cắt hai đường dài nhất qua RAM bằng flip-flop (phát địa chỉ đọc, kết quả `mmul` → ghi), xem `syn/report.md` mục 2.10.
+
+Bảng dưới là trước D47 (số chu kỳ đo bằng `model/alu_cycle.py`, từ lệnh đọc đầu tiên tới `done`, `L_BF = L_MM + 2`):
 
 | Lệnh | Công thức | `L_MM` = 0 | 1 | 2 | 3 |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -277,3 +279,4 @@ Bản đồ slot cụ thể: spec Ctrl/Mem/HostIF mục A.3.
 | v0.6 | 2026-12-05 | Mục 3.2: ghi rõ bảng số generic chỉ dùng để chọn `L_MM` |
 | v0.7 | 2026-12-16 | OPT3.4, D42: BMS 1 word/chu kỳ với 8 làn `bf_unit` (4.4); đọc `g`, `dst` cùng chu kỳ nên ràng buộc slot mới `parity(dst) ≠ parity(g)` (mục 5, A4); BMS ghi ở `c0 + 3 + 2·L_MM`. `alu_cycle.py` và vết `trace.vec` cập nhật; testbench khớp từng chu kỳ. BMM, NTT, ADD/SUB không đổi |
 | v0.8 | 2026-12-16 | OPT2, D45: `L_MM = 3` (thêm thanh ghi đầu vào `mmul`); bảng số chu kỳ thêm cột `L_MM` = 3 (NTT 252, NTT⁻¹ 320, BMM 137, BMS 73); testbench `poly_alu` tính số chu kỳ theo `L_MM` |
+| v0.9 | 2026-12-17 | D47: cổng đọc/ghi `poly_mem` của `poly_alu` có thanh ghi (4.3); NTT 260, NTT⁻¹ 329, BMM 139, BMS 75, ADD/SUB 67/131. `alu_cycle.py` thêm tham số `RQ`, `WQ`; vết `trace.vec` sinh lại. `si_ready` lấy từ cờ `bms_go_q` chốt sẵn (mục 2, chức năng không đổi) |

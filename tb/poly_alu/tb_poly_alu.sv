@@ -5,7 +5,7 @@
 //   Mo hinh da kiem lich nay: khong trung bank (A2), khong doc du lieu cu (A3), A7.
 // Bo 2 - kyber-py (vectors/block/ntt_alu/cases.vec): ket qua khop kyber-py; slot doi qua
 //   nhieu to hop parity; BMS voi si_valid ngau nhien 50%; so chu ky NTT/INTT/BMM/ADD/SUB
-//   bang cong thuc spec theo L_MM (NTT 231 + 7*L, INTT 296 + 8*L, BMM 131 + 2*L, ADD/SUB 65/129; L = 3: 252, 320, 137).
+//   bang cong thuc spec theo L_MM (NTT 239 + 7*L, INTT 305 + 8*L, BMM 133 + 2*L, ADD/SUB 67/131; L = 3: 260, 329, 139; D47).
 // Loi co y (tb/poly_alu/neg.txt): +neg_data, +neg_time, +neg_a4, +neg_bmspar, +neg_busy
 module tb_poly_alu;
     import mk_pkg::*;
@@ -268,7 +268,7 @@ module tb_poly_alu;
                     d = idx % 16; a = 0; b = 0;
                     for (int w = 0; w < 64; w++) buf_w[w] = inw[w];
                     load_slot(d);
-                    cnt = (op == 0) ? 231 + 7 * int'(L_MM) : 296 + 8 * int'(L_MM);
+                    cnt = (op == 0) ? 239 + 7 * int'(L_MM) : 305 + 8 * int'(L_MM);
                 end
                 2: begin  // BMS: F tu luong, g trong slot
                     b = idx % 16; d = (idx + 5) % 16; a = 0;
@@ -291,7 +291,7 @@ module tb_poly_alu;
                         for (int w = 0; w < 64; w++) buf_w[w] = inw[128 + w];
                         load_slot(d);
                     end
-                    cnt = 131 + 2 * int'(L_MM);
+                    cnt = 133 + 2 * int'(L_MM);
                 end
                 default: begin
                     d = as[idx % 4][0]; a = as[idx % 4][1]; b = as[idx % 4][2];
@@ -299,7 +299,7 @@ module tb_poly_alu;
                     load_slot(a);
                     for (int w = 0; w < 64; w++) buf_w[w] = inw[64 + w];
                     load_slot(b);
-                    cnt = ((^a[3:0]) == (^b[3:0])) ? 129 : 65;
+                    cnt = ((^a[3:0]) == (^b[3:0])) ? 131 : 67;
                 end
             endcase
             pat_rand = 1'b1;
@@ -368,7 +368,7 @@ module tb_poly_alu;
             end
             cname = $sformatf("sau clr %0d", k);
             n_exp = 0; pat_rand = 1'b0; pat = new[0];
-            run_op(int'(AOP_NTT), 5, 0, 0, 0, 231 + 7 * int'(L_MM));
+            run_op(int'(AOP_NTT), 5, 0, 0, 0, 239 + 7 * int'(L_MM));
             read_slot(5);
             for (int w = 0; w < 64; w++) begin
                 checks++;

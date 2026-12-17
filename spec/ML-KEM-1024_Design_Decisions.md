@@ -357,6 +357,12 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Không chọn:** 128 bit như phân tích ban đầu (chưa đủ khi có tầng thanh ghi). Bỏ tầng thanh ghi, chỉ nâng `BUF` (98/90 chu kỳ với 144 bit): nhanh tương đương nhưng giữ nguyên đường dài nhất. Cho điều kiện đọc tính cả nhịp sắp ra (`co_ready`): giảm được độ rộng nhưng có thể tràn khi đích dừng.
 - **Hệ quả:** `ENC12` 193 → 99, `CE11` 201 → 91, `CE5` 81 → 67, `CE1` 66 → 67 chu kỳ. KeyGen 8 195 → 7 082 (−13,6 %), Encaps 8 876 → 8 422 (−5,1 %), Decaps 12 116 → 11 663 (−3,7 %), trung bình 2 148 bài. Chu kỳ nhỏ nhất (làm phẳng, Nangate45) 2,969 → 2,611 ns; logic 177,5 → 180,5 kGE; flip-flop +146. Thời gian vẫn chỉ phụ thuộc `cop` và nhịp ngoài (D23, C5).
 
+### D47. Cổng RAM của `poly_alu` có thanh ghi (OPT-RAM) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** bốn cổng `poly_mem` của `poly_alu` (`r0`, `r1`, `w0`, `w1`) ra từ thanh ghi; toàn bộ pipeline sau phát đọc trễ thêm 1 chu kỳ (`bp_pre`, `pc_pre`, `fs1_q`, `capa_pre`, `aw_pre`), `done` trễ theo lần ghi RAM. Khoảng chờ giữa hai tầng NTT `L_MM + 2`. Kèm ba sửa nhỏ không đổi số chu kỳ: `si_ready` lấy từ cờ `bms_go_q` chốt sẵn; `poly_mem` chọn địa chỉ đọc không qua `r0_en`; Compress của `codec` dùng một phép nhân hằng 12 × 22 bit.
+- **Lý do:** sau OPT1, hai họ đường dài nhất đều qua RAM bằng flip-flop: `op_q` → địa chỉ đọc → mux 512 từ (2,654 ns, giữ phân cấp) và `mmul` → ghi RAM (2,534 ns). Chỉ thêm thanh ghi ở cổng thì đường dài nhất chuyển sang các cổng khác (`si_ready` → `sample_ntt`, Compress, `cop_q` của codec → địa chỉ đọc, khoảng 2,45–2,5 ns), nên làm cùng ba sửa nhỏ.
+- **Không chọn:** thanh ghi trong `poly_mem` (đổi độ trễ đọc của mọi khối: codec, host_if, sampler); phát lệnh sớm một chu kỳ để giữ số chu kỳ (phức tạp vì BMS phụ thuộc `si_valid` cùng chu kỳ).
+- **Hệ quả:** NTT 252 → 260, NTT⁻¹ 320 → 329, BMM 137 → 139, BMS 73 → 75, ADD/SUB 65 → 67. KeyGen 7 082 → 7 178 (+1,4 %), Encaps 8 422 → 8 551, Decaps 11 663 → 11 843. Chu kỳ nhỏ nhất (làm phẳng, Nangate45) 2,611 → 2,179 ns; logic 180,5 → 177,0 kGE; thời gian KeyGen 18,49 → 15,64 µs. Đường còn lại (giữ phân cấp, 2,283 ns): `cop_q` của codec → ghi RAM và → `keccak`, `mmul` → `w0_data`, chọn toán hạng BaseMul → `mmul`.
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -464,3 +470,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Thêm D44 (lệnh gộp `SEED`, OPT3.6) |
 | 2026-12-16 | Thêm D45 (`L_MM` = 3, OPT2), thay D38 |
 | 2026-12-17 | Thêm D46 (`codec` `BUF` 176 bit, thanh ghi sau Compress, OPT1) |
+| 2026-12-17 | Thêm D47 (cổng RAM của `poly_alu` có thanh ghi, OPT-RAM) |

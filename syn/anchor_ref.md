@@ -113,3 +113,14 @@ Core mình sau OPT1 (cây làm việc trên `5fbc000`, `codec` `BUF` 176 bit và
 | Thời gian KeyGen (µs) | 24,33 | 18,49 | 9,75 | 1,90 |
 
 Khoảng cách thời gian KeyGen giảm từ 2,50× xuống 1,90×: xung nhịp 1,79× → 1,57×, chu kỳ 1,39× → 1,21×. Chi tiết ở `syn/report.md` mục 2.9.
+
+## 7. Cập nhật sau OPT-RAM (D47), cùng flow
+
+| Chỉ số | Core mình `m9` | Sau OPT-RAM | Đối chiếu | Sau OPT-RAM / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 180,5 | 177,0 | 584,1 | 0,30 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 2,611 | 2,179 | 1,659 | 1,31 |
+| KeyGen (chu kỳ) | 7 082 | 7 178 | 5 876 | 1,22 |
+| Thời gian KeyGen (µs) | 18,49 | 15,64 | 9,75 | 1,60 |
+
+Chi tiết ở `syn/report.md` mục 2.10.

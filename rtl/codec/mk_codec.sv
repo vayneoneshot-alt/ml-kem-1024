@@ -81,17 +81,19 @@ module mk_codec
     endfunction
 
     // Compress_d(x) = ((x << d) + 1664) * 2580335 >> 33, mod 2^d   (spec 4.2)
+    // Tinh bang ((x * 2580335) << d) + 1664 * 2580335 (bang nhau tung bit): mot phep nhan
+    // hang 12 x 22 bit chung cho moi d, khong qua mux truoc phep nhan (D47, duong tong hop).
     function automatic logic [10:0] comp(input coef_t x, input logic [1:0] sel);
-        logic [22:0] n;
+        logic [33:0] m;
         /* verilator lint_off UNUSEDSIGNAL */
         logic [44:0] t;          // chi dung t[43:33]
         /* verilator lint_on UNUSEDSIGNAL */
+        m = 34'(x) * 34'd2580335;
         case (sel)
-            2'd1:    n = (23'(x) << 11) + 23'd1664;
-            2'd2:    n = (23'(x) << 5)  + 23'd1664;
-            default: n = (23'(x) << 1)  + 23'd1664;
+            2'd1:    t = (45'(m) << 11) + 45'd4293677440;
+            2'd2:    t = (45'(m) << 5)  + 45'd4293677440;
+            default: t = (45'(m) << 1)  + 45'd4293677440;
         endcase
-        t = 45'(n) * 45'd2580335;
         case (sel)
             2'd1:    return t[43:33];
             2'd2:    return 11'(t[37:33]);

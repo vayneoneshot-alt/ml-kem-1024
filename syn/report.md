@@ -250,6 +250,28 @@ Họ `codec` (`r0_bank_q` → `buf_q`, 2,771 ns trước OPT1) không còn trong
 
 **Kiểm chức năng:** lint sạch; `codec` khối (44 148 kiểm, 539 bài, 3 bài lỗi cố ý bị bắt), số chu kỳ bằng nhau cho mọi dữ liệu cùng `cop` (C5); core qua 2 148 bài (`basic`, `random`, `fault`, `edge`), `basic +rand +rst_test`, `random +rand`, `fault +s5=2` và `kat1000` (4 000 bài) trên Verilator RTL gốc. Chưa chạy Icarus và bản sv2v.
 
+### 2.10. Sau OPT-RAM (cổng RAM của `poly_alu` có thanh ghi, D47)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17, cây làm việc trên `7962d70` (`m9`).
+
+| Chỉ số | `m9` (OPT1) | **Sau OPT-RAM** | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất ước tính | 2,611 ns (383,0 MHz) | **2,179 ns (458,9 MHz)** | −16,5 % |
+| Diện tích logic | 144 058 µm² (180,5 kGE) | **141 244 µm² (177,0 kGE)** | −2,0 % |
+| Diện tích tổng | 664 713 µm² (833,0 kGE) | **661 676 µm² (829,2 kGE)** | −0,5 % |
+| Flip-flop | 69 479 | **69 713** | +234 |
+| Số cell (netlist phẳng) | 477 873 | **479 615** | +0,4 % |
+| KeyGen (trung bình, chu kỳ) | 7 082 | **7 178** | +1,4 % |
+| Thời gian KeyGen | 18,49 µs | **15,64 µs** | −15,4 % |
+
+Diện tích logic giảm dù thêm 234 flip-flop: Compress của `codec` viết lại thành một phép nhân hằng 12 × 22 bit (trước là 23 × 22 bit sau mux theo `d`).
+
+Diễn biến: lần chạy đầu chỉ có thanh ghi ở cổng `poly_alu` cho 2,631 ns (làm phẳng), 2,505 ns (giữ phân cấp), vì đường dài nhất chuyển sang ba họ khác cùng khoảng 2,45–2,5 ns: `op_q` → `si_ready` → `sample_ntt` (chuỗi đệm fanout của giải mã `op_q`), dữ liệu RAM → Compress → `y_q` của codec, và `cop_q` của codec → địa chỉ đọc RAM (qua `r0_en` trong mux chọn địa chỉ). Sửa cả ba (D47) mới ra số trên.
+
+**Họ đường dài nhất sau OPT-RAM** (`synhier`, 3 000 đường, giữ phân cấp, 2,283 ns): `cop_q` của codec → ghi RAM (1 455 đường) và → `keccak.sqb_q` (1 292), `mmul.x2` → `w0_data`/`w1_data` và các thanh ghi BaseMul, chọn toán hạng BaseMul (`pc`, `op_q`) → `mmul.bi`.
+
+**Kiểm chức năng:** lint sạch; `poly_alu` khớp vết `alu_cycle.py` từng chu kỳ (`RQ` = `WQ` = 1, 72 bài) và kyber-py, 5 bài lỗi cố ý; `codec`, `poly_mem` khối kèm lỗi cố ý; core `--neg` (7 bài) và `basic`, `basic +rand +rst_test`, `edge`, `fault`, `fault +s5=2`, `random`, `random +rand`, `kat1000`. Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -283,6 +305,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | **Bản cuối: OPT3.1–3.4 + 3.6, Keccak 1 vòng** | **8 070–8 146 (8 107)** | **8 731–8 807 (8 768)** | **11 928–12 004 (11 964)** | 2 087,3 / 2 087,3 |
 | **OPT2: `L_MM` = 3 (D45)** | **8 158–8 234 (8 195)** | **8 839–8 915 (8 876)** | **12 080–12 156 (12 116)** | — (chưa đo lại) |
 | **OPT1: `codec` `BUF` 176 + thanh ghi sau Compress (D46)** | **7 045–7 121 (7 082)** | **8 385–8 461 (8 422)** | **11 627–11 703 (11 663)** | — (BMS không đổi) |
+| **OPT-RAM: cổng RAM `poly_alu` có thanh ghi (D47)** | **7 141–7 217 (7 178)** | **8 514–8 590 (8 551)** | **11 807–11 883 (11 843)** | — |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 

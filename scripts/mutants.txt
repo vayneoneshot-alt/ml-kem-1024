@@ -32,7 +32,7 @@ k6 ## rtl/keccak/mk_keccak.sv ## if (!rst_n || clr) begin ## if (!rst_n) begin #
 k7 ## rtl/keccak/mk_keccak.sv ## rotl(c[(x + 1) % 5], 1); ## rotl(c[(x + 1) % 5], 2); ## theta xoay sai
 o1 ## rtl/codec/mk_codec.sv ## return coef_t'((p + 23'd1024) >> 11); ## return coef_t'((p + 23'd1023) >> 11); ## lam tron Decompress_11 sai
 o2 ## rtl/codec/mk_codec.sv ## big[l] = raw[12*l +: 12] >= 12'(Q); ## big[l] = raw[12*l +: 12] > 12'(Q); ## modulus check bo gia tri q
-o3 ## rtl/codec/mk_codec.sv ## 2'd2:    n = (23'(x) << 5)  + 23'd1664; ## 2'd2:    n = (23'(x) << 5)  + 23'd1665; ## Compress_5 lech
+o3 ## rtl/codec/mk_codec.sv ## 2'd2:    t = (45'(m) << 5)  + 45'd4293677440; ## 2'd2:    t = (45'(m) << 4)  + 45'd4293677440; ## Compress_5 lech
 o4 ## rtl/codec/mk_codec.sv ## && (big != 4'd0); ## && big[0]; ## err chi xet lan 0
 o5 ## rtl/codec/mk_codec.sv ## 2'd1:    begin d4 = 7'd44; nbeat = 7'd88; end ## 2'd1:    begin d4 = 7'd44; nbeat = 7'd87; end ## so nhip d = 11 sai
 o6 ## rtl/codec/mk_codec.sv ## default: enc_y = {44'd0, y[3][0], y[2][0], y[1][0], y[0][0]}; ## default: enc_y = {44'd0, y[3][0], y[2][0], y[0][0], y[1][0]}; ## ByteEncode_1 dao bit

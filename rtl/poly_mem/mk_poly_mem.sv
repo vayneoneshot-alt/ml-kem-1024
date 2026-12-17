@@ -63,15 +63,12 @@ module mk_poly_mem
                 we = 1'b0;  wa = '0;        wd = '0;
             end
 
-            if (clr_en) begin
-                re = 1'b1;  ra = '0;
-            end else if (r0_en && r0_bank == 1'(b)) begin
-                re = 1'b1;  ra = r0_addr;
-            end else if (r1_en && r1_bank == 1'(b)) begin
-                re = 1'b1;  ra = r1_addr;
-            end else begin
-                re = 1'b0;  ra = '0;
-            end
+            // D47: dia chi doc chon khong qua r0_en (r0_en den muon tu codec); r1 chi do poly_alu
+            // dung, ra tu thanh ghi. M1 bao dam r0, r1 khong cung bank khi ca hai bat.
+            re = clr_en || (r0_en && r0_bank == 1'(b)) || (r1_en && r1_bank == 1'(b));
+            if (clr_en)                         ra = '0;
+            else if (r1_en && r1_bank == 1'(b)) ra = r1_addr;
+            else                                ra = r0_addr;
         end
 
         mk_ram_1r1w #(.DW(WORD_W), .DEPTH(BANK_DEPTH)) u_ram (

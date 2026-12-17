@@ -112,7 +112,9 @@ class CycleAlu:
 
     L_MM: do tre bo nhan mod q (0..3 tang thanh ghi).
     Gia dinh lich (can khop RTL P2.4):
-      - Doc phat o t, du lieu ve o t+1.
+      - Doc phat o t (lenh phat doc); RAM doc o t + RQ (RQ = 1: cong doc co thanh ghi, D47),
+        du lieu ve o t + RQ + 1. Moi thoi diem duoi day tinh theo chu ky RAM doc.
+      - Ghi: WQ = 1 (cong ghi co thanh ghi, D47) them 1 chu ky vao moi do tre doc -> ghi.
       - Butterfly (CT/GS/SCALE): ghi o t + 1 + L_MM  -> L_BF = L_MM + 2 (spec muc 4.3).
       - Tang sau phat doc dau tien o (doc cuoi tang truoc) + L_BF.
       - BaseMul: word bat dau o c0 (doc g, f), c0+1 doc dst (acc); cap p vao tang A o
@@ -124,10 +126,11 @@ class CycleAlu:
       - ADD/SUB: ghi o (chu ky doc toan hang sau cung) + 1.
     """
 
-    def __init__(self, L_MM=3, si_valid=None):
+    def __init__(self, L_MM=3, si_valid=None, RQ=1, WQ=1):
         self.L_MM = L_MM
-        self.L_BF = L_MM + 2
-        self.L_BMW = 4 + 2 * L_MM
+        self.RQ, self.WQ = RQ, WQ                  # thanh ghi cong doc / cong ghi cua poly_alu (D47)
+        self.L_BF = L_MM + 2 + WQ                  # doc RAM -> ghi RAM cua butterfly, +1 cho lan cho
+        self.L_BMW = 4 + 2 * L_MM + WQ
         self.si_valid = si_valid or (lambda t: True)   # mau si_valid cho BMS
         self.log = []                                    # (lenh, so chu ky)
         self.trace = None                                # dat list de ghi vet (P2.4)
@@ -139,7 +142,7 @@ class CycleAlu:
             def fn(v, z=z):
                 r = [(ct if mode == "CT" else gs)(a, b, z) for a, b in zip(v[0], v[1])]
                 return [[x[0] for x in r], [x[1] for x in r]]
-            tw = t + 1 + self.L_MM
+            tw = t + self.L_BF - 1
             jobs.append(Job([(t, "r0", s, w), (t, "r1", s, w2)],
                             [(tw, "w0", s, w), (tw, "w1", s, w2)], fn))
             t += 1
@@ -149,7 +152,7 @@ class CycleAlu:
         jobs = []
         for w0 in range(0, NWORD, 2):
             f = intt_len2_word if inv else ntt_len2_word
-            tw = t + 1 + self.L_MM
+            tw = t + self.L_BF - 1
             jobs.append(Job([(t, "r0", s, w0), (t, "r1", s, w0 + 1)],
                             [(tw, "w0", s, w0), (tw, "w1", s, w0 + 1)],
                             lambda v, w0=w0, f=f: [f(v[0], w0), f(v[1], w0 + 1)]))
@@ -157,7 +160,7 @@ class CycleAlu:
         return jobs, t
 
     def alu_ntt(self, mem, s):
-        jobs, t = [], 0
+        jobs, t = [], self.RQ
         for ln in NTT_LENS:
             j, t = self._stage_jobs(s, t, ntt_pairs(ln), "CT")
             jobs += j
@@ -167,14 +170,14 @@ class CycleAlu:
         self.log.append(("NTT", Engine(mem, trace=self.trace, name=f"NTT {s}").run(jobs)))
 
     def alu_intt(self, mem, s):
-        jobs, t = self._len2_jobs(s, 0, inv=True)
+        jobs, t = self._len2_jobs(s, self.RQ, inv=True)
         t += self.L_BF - 1
         for ln in INTT_LENS:
             j, t = self._stage_jobs(s, t, intt_pairs(ln), "GS")
             jobs += j
             t += self.L_BF - 1
         for w in range(NWORD):                    # SCALE: 1 word/chu ky qua r0, w0
-            tw = t + 1 + self.L_MM
+            tw = t + self.L_BF - 1
             jobs.append(Job([(t, "r0", s, w)], [(tw, "w0", s, w)],
                             lambda v: [[mmul(INV128, x) for x in v[0]]]))
             t += 1
@@ -203,7 +206,7 @@ class CycleAlu:
     def alu_bmm(self, mem, dst, f, g, acc):
         if bank(f, 0) == bank(g, 0):
             raise CycleError("BMM: f, g cung parity [A4]")
-        starts = [2 * w for w in range(NWORD)]
+        starts = [self.RQ + 2 * w for w in range(NWORD)]
         n = Engine(mem, trace=self.trace, name=f"BMM {dst}").run(self._bm_jobs(dst, g, acc, f, None, starts))
         self.log.append(("BMM", n))
 
@@ -234,7 +237,7 @@ class CycleAlu:
                 t += 1
                 guard += 1
                 assert guard < 10000
-            starts.append(t)
+            starts.append(t + self.RQ)
             t += 1
         n = Engine(mem, trace=self.trace, name=f"BMS {dst}").run(self._bms_jobs(dst, g, acc, f_words, starts))
         self.log.append(("BMS", n))
@@ -242,7 +245,7 @@ class CycleAlu:
     # ---------------------------------------------------------------- ADD/SUB
     def alu_addsub(self, mem, d, a, b, sub):
         op = msub if sub else madd
-        jobs, t = [], 0
+        jobs, t = [], self.RQ
         same = bank(a, 0) == bank(b, 0)
         for w in range(NWORD):
             if same:                              # cung parity: doc tuan tu qua r0
@@ -251,7 +254,7 @@ class CycleAlu:
             else:
                 reads = [(t, "r0", a, w), (t, "r1", b, w)]
                 t += 1
-            jobs.append(Job(reads, [(reads[-1][0] + 1, "w0", d, w)],
+            jobs.append(Job(reads, [(reads[-1][0] + 1 + self.WQ, "w0", d, w)],
                             lambda v: [[op(x, y) for x, y in zip(v[0], v[1])]]))
         name = ("SUB" if sub else "ADD") + ("/cung" if same else "")
         self.log.append((name, Engine(mem, trace=self.trace, name=f"{name} {d}").run(jobs)))
