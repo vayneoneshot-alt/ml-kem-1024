@@ -220,3 +220,27 @@ Số chu kỳ của mình gồm 512 chu kỳ `CLEAR` cuối mỗi phép (xóa RA
 | Thời gian Decaps (µs) | 16,66 | 16,01 | 14,91 | 1,07 |
 
 KeyGen lần đầu nhanh hơn công trình đối chiếu (2,3 %). Chi tiết ở `syn/report.md` mục 2.15.
+
+## 14. Mỏ neo thứ hai: Adams Bridge cắt tỉa (`ML-KEM_baseline/src_op`), cùng flow
+
+`src_op` là Adams Bridge Rev 3.0-rc1 đã bóc tách chỉ còn ML-KEM-1024 (không ML-DSA, không SCA; datapath NTT 12 bit; tới Phase 5.1, commit `796dab5`). Tổng hợp bằng `scripts/run_synpdkab.sh` (cùng thư viện, cùng `dfflibmap` + `abc -D 10000`, cùng STA ở 10 ns). Top `mlkem_synth_top` (lõi `abr_top` + `abr_mem_top`). Bộ nhớ `abr_1r1w_ram` thành flip-flop, giữ module riêng; phần còn lại làm phẳng. Số gốc: `build/abref/syn_pdk/` (không commit).
+
+| Chỉ số | Core mình `m15` | Đối chiếu `ba62b09` | Adams Bridge cắt tỉa |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất reg→reg | 1,787 ns | 1,659 ns | 4,264 ns |
+| Fmax (trước layout) | 559,6 MHz | 602,8 MHz | 234,5 MHz |
+| KeyGen / Encaps / Decaps (chu kỳ) | 5 332 / 6 404 / 8 961 | 5 876 / 6 584 / 8 988 | 6 556 / 7 815 / 10 862 |
+| Cách đếm chu kỳ | gồm truyền host 32 bit và `CLEAR` 512 | gồm truyền host 32 bit và `scrub` 6 | chỉ tính toán (`busy_o`); nạp/đọc qua AHB và zeroize nằm ngoài |
+| Thời gian KeyGen / Encaps / Decaps | 9,53 / 11,44 / 16,01 µs | 9,75 / 10,92 / 14,91 µs | 27,95 / 33,32 / 46,32 µs |
+| Logic, không tính RAM | 217,5 kGE | 584,1 kGE | 258,2 kGE |
+| Bộ nhớ flip-flop | 652,5 kGE | 866,1 kGE | 2 340,0 kGE |
+| Tổng | 870,0 kGE | 1 450,3 kGE | 2 598,2 kGE |
+| Flip-flop | 71 047 | 95 555 | 232 219 |
+| Logic × thời gian KeyGen | 2 072 kGE·µs | 5 694 kGE·µs | 7 218 kGE·µs |
+| Tổng × thời gian KeyGen | 8 290 kGE·µs | 14 138 kGE·µs | 72 632 kGE·µs |
+
+Để so phần tính toán với Adams Bridge: core mình bỏ truyền host và `CLEAR` còn khoảng 3 439 / 4 907 / 6 502 chu kỳ (6,15 / 8,77 / 11,62 µs). Con số này hơi thấp hơn thực tế vì phép băm H(`ek`), J chạy chồng lên lúc truyền.
+
+**Đường xấu nhất của Adams Bridge cắt tỉa:** `ntt_top.hybrid_bf2x2.mlkem_pawm_inst1` (`add_inst_v.sub_n` → `m2_red_reg`, 4,232 ns dữ liệu): nhân Karatsuba và rút gọn trong một tầng. Slack reset async −3,6 ns là ký vật của flow như ở mục 4.
+
+**Giới hạn:** bộ nhớ Adams Bridge vẫn rộng 96 bit/địa chỉ (4 hệ số × 24 bit theo ML-DSA, bước 4.4 thu về 48 bit chưa làm), gồm `mem_inst0` 2 × 640, `mem_inst1` 64, `mem_inst2` 576 word và bộ nhớ `sk` 2 × 584; thiết kế gốc dự kiến dùng SRAM, nên diện tích bộ nhớ flip-flop ở đây phóng đại so với ý đồ của họ. Logic có bus AHB-Lite và register file; Keccak nằm trong `abr_sampler_top` (137,8 kGE gồm cả sampler).
