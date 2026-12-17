@@ -1,11 +1,13 @@
 // codec (spec Codec): ByteEncode/ByteDecode d = 12, 11, 5, 1 kem Compress/Decompress,
 // modulus check cua ek (DEC12, chk = 1). Moi lenh dung mot da thuc (64 word bo nho).
-// Luong la chuoi bit LSB-first; mot bo dem dich phai BUF 80 bit dung cho ca hai chieu (spec 3).
+// Luong la chuoi bit LSB-first; mot bo dem dich phai BUF dung cho ca hai chieu (spec 3).
+// BUF rong BUFW = 176 bit (OPT1, D46); giai ma chi dung 80 bit thap (DECW), ma hoa dung het.
 // Giai ma (cop[3] = 0): nhan nhip vao BUF; khi cnt >= 4d: lay 4 he so, bien doi, ghi word w qua W0.
 //   ci_ready tinh ca phan lay ra cung chu ky (khong phu thuoc tin hieu ngoai).
 //   done = 1 cung chu ky ghi word 63.
-// Ma hoa (cop[3] = 1): doc word w qua R0 khi cnt + 4d * (1 + so word dang doc) <= 80;
-//   du lieu ve sau 1 chu ky -> 4 lan Compress (to hop) -> day 4d bit; co_valid = (cnt >= 32).
+// Ma hoa (cop[3] = 1): doc word w qua R0 khi cnt + 4d * (1 + so word dang tren duong) <= 176;
+//   du lieu ve sau 1 chu ky -> 4 lan Compress (to hop) -> thanh ghi y_q (OPT1 B)
+//   -> chu ky sau day 4d bit vao BUF; co_valid = (cnt >= 32).
 //   done = 1 cung chu ky truyen nhip cuoi.
 // Thoi gian chi phu thuoc cop va nhip ben ngoai (D23, C5).
 module mk_codec
@@ -38,15 +40,20 @@ module mk_codec
     output widx_t       w0_w,
     output word_t       w0_data
 );
+    localparam int BUFW = 176;   // dung luong BUF (ma hoa)
+    localparam int DECW = 80;    // phan BUF giai ma dung
+
     logic        act_q;
     logic [3:0]  cop_q;
     slot_t       slot_q;
     logic        chk_q;
-    logic [79:0] buf_q;
-    logic [6:0]  cnt_q;          // so bit trong BUF, 0..80
+    logic [BUFW-1:0] buf_q;
+    logic [7:0]  cnt_q;          // so bit trong BUF, 0..176 (giai ma: 0..80)
     logic [6:0]  wc_q;           // giai ma: word da ghi; ma hoa: word da phat lenh doc (0..64)
     logic [6:0]  bc_q;           // nhip da truyen (0..96)
     logic        pend_q;         // ma hoa: co word dang doc (du lieu ve chu ky nay)
+    logic        v_q;            // ma hoa: y_q hop le (day vao BUF chu ky nay)
+    logic [47:0] y_q;            // ma hoa: 4d bit da Compress va ghep
 
     logic       enc;
     logic [6:0] d4;              // 4d
@@ -113,8 +120,9 @@ module mk_codec
         end
     end
 
-    assign pop_d    = act_q && !enc && (cnt_q >= d4);
-    assign ci_ready = act_q && !enc && (bc_q != nbeat) && (8'(cnt_q) + 8'd32 <= 8'd80 + (pop_d ? 8'(d4) : 8'd0));
+    assign pop_d    = act_q && !enc && (cnt_q >= 8'(d4));
+    assign ci_ready = act_q && !enc && (bc_q != nbeat)
+                      && (9'(cnt_q) + 9'd32 <= 9'(DECW) + (pop_d ? 9'(d4) : 9'd0));
     assign ci_fire  = ci_valid && ci_ready;
     assign w0_en    = pop_d;
     assign w0_slot  = slot_q;
@@ -136,45 +144,52 @@ module mk_codec
         endcase
     end
 
+    // cho cho moi word dang tren duong (pend_q: dang doc, v_q: o y_q), khong tinh nhip se ra
     assign issue    = act_q && enc && (wc_q != 7'd64)
-                      && (8'(cnt_q) + (pend_q ? 8'(d4) : 8'd0) + 8'(d4) <= 8'd80);
+                      && (10'(cnt_q) + 10'(d4) * (10'd1 + 10'(pend_q) + 10'(v_q)) <= 10'(BUFW));
     assign r0_en    = issue;
     assign r0_slot  = slot_q;
     assign r0_w     = wc_q[5:0];
-    assign co_valid = act_q && enc && (cnt_q >= 7'd32);
+    assign co_valid = act_q && enc && (cnt_q >= 8'd32);
     assign co_data  = buf_q[31:0];
     assign co_fire  = co_valid && co_ready;
 
     assign done = enc ? (co_fire && bc_q == nbeat - 7'd1) : (pop_d && wc_q == 7'd63);
 
     // ------------------------------------------------------------ BUF
-    logic [79:0] buf_n;
-    logic [6:0]  cnt_n;
+    logic [BUFW-1:0] buf_n;
+    logic [7:0]      cnt_n;
     always_comb begin
+        logic [DECW-1:0] bd;
         buf_n = buf_q;
         cnt_n = cnt_q;
+        bd    = buf_q[DECW-1:0];
         if (!enc) begin
-            if (pop_d) begin buf_n = buf_n >> d4; cnt_n = cnt_n - d4; end
-            if (ci_fire) begin buf_n = buf_n | (80'(ci_data) << cnt_n); cnt_n = cnt_n + 7'd32; end
+            if (pop_d) begin bd = bd >> d4; cnt_n = cnt_n - 8'(d4); end
+            if (ci_fire) begin bd = bd | (DECW'(ci_data) << cnt_n); cnt_n = cnt_n + 8'd32; end
+            buf_n = BUFW'(bd);
         end else begin
-            if (co_fire) begin buf_n = buf_n >> 32; cnt_n = cnt_n - 7'd32; end
-            if (pend_q) begin buf_n = buf_n | (80'(enc_y) << cnt_n); cnt_n = cnt_n + d4; end
+            if (co_fire) begin buf_n = buf_n >> 32; cnt_n = cnt_n - 8'd32; end
+            if (v_q) begin buf_n = buf_n | (BUFW'(y_q) << cnt_n); cnt_n = cnt_n + 8'(d4); end
         end
     end
 
     always_ff @(posedge clk) begin
         if (!rst_n || clr) begin
             act_q <= 1'b0; cop_q <= '0; slot_q <= '0; chk_q <= 1'b0;
-            buf_q <= '0; cnt_q <= '0; wc_q <= '0; bc_q <= '0; pend_q <= 1'b0;
+            buf_q <= '0; cnt_q <= '0; wc_q <= '0; bc_q <= '0; pend_q <= 1'b0; v_q <= 1'b0; y_q <= '0;
         end else if (start) begin
             act_q <= 1'b1; cop_q <= cop; slot_q <= slot; chk_q <= chk;
-            buf_q <= '0; cnt_q <= '0; wc_q <= '0; bc_q <= '0; pend_q <= 1'b0;
+            buf_q <= '0; cnt_q <= '0; wc_q <= '0; bc_q <= '0; pend_q <= 1'b0; v_q <= 1'b0; y_q <= '0;
         end else if (act_q) begin
             if (done) begin
                 act_q <= 1'b0; buf_q <= '0; cnt_q <= '0; wc_q <= '0; bc_q <= '0; pend_q <= 1'b0;
+                v_q <= 1'b0; y_q <= '0;
             end else begin
                 buf_q <= buf_n; cnt_q <= cnt_n;
                 pend_q <= issue;
+                v_q <= pend_q;
+                if (pend_q) y_q <= enc_y;
                 if (pop_d || issue) wc_q <= wc_q + 1'b1;
                 if (ci_fire || co_fire) bc_q <= bc_q + 1'b1;
             end
@@ -191,7 +206,8 @@ module mk_codec
         end else begin
             if (start && act_q) $fatal(1, "ASSERT codec: start khi dang chay");
             if (start && cop[2]) $fatal(1, "ASSERT codec: cop = %0d khong hop le", cop);
-            if (act_q && cnt_q > 7'd80) $fatal(1, "ASSERT codec: tran BUF (cnt = %0d)", cnt_q);
+            if (act_q && cnt_q > (enc ? 8'(BUFW) : 8'(DECW))) $fatal(1, "ASSERT codec: tran BUF (cnt = %0d)", cnt_q);
+            if (done && (pend_q || v_q)) $fatal(1, "ASSERT codec: xong khi con word tren duong");
             if (done && cnt_n != '0) $fatal(1, "ASSERT C2: cnt = %0d khi xong", cnt_n);
             if (done && (bc_q + 7'(ci_fire | co_fire) != nbeat || wc_q != (enc ? 7'd64 : 7'd63)))
                 $fatal(1, "ASSERT C1: xong voi %0d nhip, %0d word", bc_q + 7'(ci_fire | co_fire), wc_q);

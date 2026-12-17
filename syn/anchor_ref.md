@@ -100,3 +100,16 @@ Core mình sau OPT2 (cây làm việc trên `ab3c862`, `L_MM` = 3), tổng hợp
 | Thời gian KeyGen (µs) | 26,80 | 24,33 | 9,75 | 2,50 |
 
 Khoảng cách xung nhịp giảm từ 1,99× xuống 1,79×; khoảng cách chu kỳ hơi tăng. Chi tiết ở `syn/report.md` mục 2.8.
+
+## 6. Cập nhật sau OPT1 (D46), cùng flow
+
+Core mình sau OPT1 (cây làm việc trên `5fbc000`, `codec` `BUF` 176 bit và thanh ghi sau Compress), tổng hợp bằng `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17 13:13. Số đối chiếu ở mục 1 không đổi.
+
+| Chỉ số | Core mình `m8` | Core mình sau OPT1 | Đối chiếu | Sau OPT1 / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 177,5 | 180,5 | 584,1 | 0,31 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 2,969 | 2,611 | 1,659 | 1,57 |
+| KeyGen (chu kỳ) | 8 195 | 7 082 | 5 876 | 1,21 |
+| Thời gian KeyGen (µs) | 24,33 | 18,49 | 9,75 | 1,90 |
+
+Khoảng cách thời gian KeyGen giảm từ 2,50× xuống 1,90×: xung nhịp 1,79× → 1,57×, chu kỳ 1,39× → 1,21×. Chi tiết ở `syn/report.md` mục 2.9.

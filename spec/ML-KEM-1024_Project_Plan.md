@@ -2,9 +2,9 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.20 (bản nháp) |
-| Ngày | 2026-12-16 |
-| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D45) |
+| Phiên bản | v0.21 (bản nháp) |
+| Ngày | 2026-12-17 |
+| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D46) |
 | Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp (Yosys; số chính thức với Nangate45) (D5, D25) |
 
 ---
@@ -180,7 +180,7 @@ Mỗi khối theo cùng quy trình: **RTL → lint sạch → testbench khối s
 
 | ID | Việc | Lý do | Ảnh hưởng | Tham chiếu |
 | :--- | :--- | :--- | :--- | :--- |
-| OPT1 | `codec`: nâng `BUF` 80 → 128 bit (có thể tới 160, chốt bằng đo) **và** chèn một tầng thanh ghi sau Compress ở chiều mã hóa. Hai việc làm cùng nhau | `ENC12`/`CE11` mất 193/201 chu kỳ, chậm gần gấp đôi tốc độ nhịp ra. Compress tổ hợp sau dữ liệu đọc RAM là đường dài trong `codec`; đường tới hạn của cả core lại ở `poly_alu` (P5.2), nên OPT1 một mình không nâng tần số tối đa | Chỉ trong `codec`; giao diện, microcode, các khối khác không đổi. Ước tính `ENC12`/`CE11` còn khoảng 100/90 chu kỳ, độ sâu ≤ 40, thêm vài nghìn cell. Nếu chỉ chèn tầng thanh ghi mà giữ 80 bit thì chậm hơn hiện nay | Codec 5.4 (phân tích) |
+| OPT1 (**xong**, D46, 2026-12-17: `BUF` 176 bit, thanh ghi `y_q`; `ENC12`/`CE11` 99/91 chu kỳ, KeyGen 8 195 → 7 082, đường dài nhất 2,969 → 2,611 ns) | `codec`: nâng `BUF` 80 → 128 bit (có thể tới 160, chốt bằng đo; mô hình chốt 176) **và** chèn một tầng thanh ghi sau Compress ở chiều mã hóa. Hai việc làm cùng nhau | `ENC12`/`CE11` mất 193/201 chu kỳ, chậm gần gấp đôi tốc độ nhịp ra. Compress tổ hợp sau dữ liệu đọc RAM là đường dài trong `codec`; đường tới hạn của cả core lại ở `poly_alu` (P5.2), nên OPT1 một mình không nâng tần số tối đa | Chỉ trong `codec`; giao diện, microcode, các khối khác không đổi. Ước tính `ENC12`/`CE11` còn khoảng 100/90 chu kỳ, độ sâu ≤ 40, thêm vài nghìn cell. Nếu chỉ chèn tầng thanh ghi mà giữ 80 bit thì chậm hơn hiện nay | Codec 5.4 (phân tích) |
 | OPT2 (**xong**, D45, 2026-12-16: `L_MM` = 3) | `mmul`: thêm một tầng thanh ghi ở đầu vào của bộ nhân (đã làm; ban đầu đề xuất đặt giữa dữ liệu đọc RAM và bộ nhân, đo lại ở mục 2.7 cho thấy đường dài nhất đi từ `pc`/`op_q` qua chọn toán hạng và `y`) | Đường tới hạn của cả core (3,217 ns với Nangate45) là đọc bank `poly_mem` → mux `r0_data` → trừ `b − a` của GS → nhân 12 × 12 → `mmul.x1` | Đổi độ trễ butterfly `L`: phải sửa lịch NTT/ALU (D26), `alu_cycle.py`, công thức chu kỳ và assertion thời gian; số chu kỳ mỗi op tăng nhẹ | `syn/report.md` mục 2.4 |
 
 ### OPT3 — Tối ưu chuỗi sinh Â (2026-12-16)
@@ -285,3 +285,4 @@ Mỗi mốc kết thúc bằng một commit có tag (`m0` … `m6`) và cập nh
 | v0.18 | 2026-12-16 | Thêm OPT3 (tối ưu chuỗi sinh Â, 6 bước); OPT3.1 xong. Sửa số bài ở P5.3 (2 148, không phải 2 735) |
 | v0.19 | 2026-12-16 | OPT3 xong (tag `m6` sau OPT3.3, `m7` bản cuối): OPT3.1–3.4 và 3.6 làm, OPT3.5 (Keccak 2 vòng/chu kỳ, D43) làm rồi **bỏ** vì tốn 22 856 µm² ở `keccak` mà chỉ bớt 444 chu kỳ KeyGen. KeyGen 10 777 → 8 107, Encaps 11 453 → 8 768, Decaps 14 649 → 11 964 (−24,8 / −23,4 / −18,3 %); logic 98 725 → 139 699 µm² (+41,5 %), đường dài nhất 3,217 → 3,306 ns. KeyGen đổi slot ê/t̂ sang parity 1 (D42); chương trình 317 → 219 lệnh (D44). Thêm mỏ neo so với công trình đối chiếu trên Nangate45 (`syn/anchor_ref.md`, `scripts/run_synpdkref.sh`, `scripts/hier_area.py`): họ nhanh hơn 2,75× về thời gian KeyGen, logic lớn hơn 3,3× |
 | v0.20 | 2026-12-16 | OPT2 xong (D45): `L_MM` 2 → 3, thêm thanh ghi đầu vào `mmul`. Chu kỳ nhỏ nhất 3,306 → 2,969 ns, KeyGen 8 107 → 8 195 chu kỳ (số liệu ở `syn/report.md` mục 2.8). Thử nhân bản `pc0.p` không có lợi, đã bỏ |
+| v0.21 | 2026-12-17 | OPT1 xong (D46): `codec` `BUF` 80 → 176 bit (giải mã vẫn 80), thanh ghi sau Compress. KeyGen 8 195 → 7 082, Encaps 8 876 → 8 422, Decaps 12 116 → 11 663 chu kỳ; đường dài nhất 2,969 → 2,611 ns; logic 177,5 → 180,5 kGE (`syn/report.md` mục 2.9) |

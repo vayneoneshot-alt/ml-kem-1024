@@ -2,11 +2,11 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.5 |
-| Ngày | 2026-12-05 |
+| Phiên bản | v0.6 |
+| Ngày | 2026-12-17 |
 | Module RTL | `codec` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.4, 5) |
-| Quyết định | D15 (kiểm tra `ek`), D23, D24 |
+| Quyết định | D15 (kiểm tra `ek`), D23, D24, D46 (OPT1) |
 | Chuẩn | FIPS 203 Alg. 3, 4, 5, 6; Mục 4.2.1 (Compress, Decompress); Mục 7.2 (modulus check) |
 | Mô hình tham chiếu | `model/codec.py` (`codec_decode`, `codec_encode`, `compress`, `decompress`); bộ `block/codec` (spec tổng 10.3) |
 
@@ -61,7 +61,7 @@ Mã hóa:   push(y, d)  : BUF |= y << cnt;  cnt += d
 
 | Thành phần | Kích thước |
 | :--- | :--- |
-| `BUF` | 80 bit (đủ cho `4d − 1 + 32 ≤ 79`) |
+| `BUF` | 176 bit (OPT1, D46). Giải mã chỉ dùng 80 bit thấp (đủ cho `4d − 1 + 32 ≤ 79`); mã hóa dùng cả 176 bit để luôn có tới 2 word trên đường (mục 5.4) |
 | `cnt` | 7 bit |
 | Đơn vị hệ số | 4 làn (một word bộ nhớ = 4 hệ số mỗi bước) |
 
@@ -133,19 +133,22 @@ Hệ số đã nằm trong $[0, q-1]$, đẩy thẳng 12 bit vào `BUF`.
 `rtl/codec/mk_codec.sv`. `start` ở chu kỳ S chốt `cop`, `slot`, `chk`. `done = 1` **cùng chu kỳ** ghi word 63 (giải mã) hoặc truyền nhịp cuối (mã hóa); chu kỳ sau đã rảnh, `BUF` và bộ đếm về 0.
 
 - Giải mã: `ci_ready` tính cả phần lấy ra cùng chu kỳ, `cnt + 32 ≤ 80 + (lấy ? 4d : 0)`. Điều kiện này chỉ dùng thanh ghi nội bộ, không phụ thuộc tín hiệu ngoài, và vẫn giữ quy tắc ổn định.
-- Mã hóa: đọc `poly_mem` qua `r0` (trễ 1), Compress tổ hợp ngay trên dữ liệu đọc về, rồi đẩy vào `BUF`. Đọc word mới khi `cnt + 4d·(1 + word đang đọc) ≤ 80` (mục 5.2).
+- Mã hóa (từ OPT1): đọc `poly_mem` qua `r0` (trễ 1), Compress tổ hợp trên dữ liệu đọc về rồi chốt vào thanh ghi `y_q` (cờ `v_q`), chu kỳ sau mới đẩy vào `BUF`. Đọc word mới khi `cnt + 4d·(1 + pend + v) ≤ 176`, với `pend` là word đang đọc và `v` là word đang nằm ở `y_q`. Điều kiện không tính nhịp sắp ra (phụ thuộc `co_ready` bên ngoài), nên luôn an toàn khi đích dừng.
 
 Số chu kỳ từ `start` tới `done` khi nguồn/đích không chặn (đo ở kiểm khối, bằng nhau với mọi dữ liệu):
 
-| `DEC12` | `DD11` | `DD5` | `DD1` | `ENC12` | `CE11` | `CE5` | `CE1` |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 97 | 89 | 65 | 65 | 193 | 201 | 81 | 66 |
+| | `DEC12` | `DD11` | `DD5` | `DD1` | `ENC12` | `CE11` | `CE5` | `CE1` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Trước OPT1 (`BUF` 80, Compress tổ hợp) | 97 | 89 | 65 | 65 | 193 | 201 | 81 | 66 |
+| **Sau OPT1 (`BUF` 176, thanh ghi sau Compress)** | **97** | **89** | **65** | **65** | **99** | **91** | **67** | **67** |
 
-**Nhận xét về `ENC12`, `CE11`:** với `BUF` 80 bit và đọc trễ 1, khi còn một word đang đọc thì `cnt + 2·4d > 80` với 4d = 48 hoặc 44. Vì vậy chỉ đọc được một word mỗi 2 chu kỳ (24 hoặc 22 bit/chu kỳ), chậm gần gấp đôi tốc độ nhịp ra (32 bit/chu kỳ). Nếu cần nhanh hơn, có thể nâng `BUF` lên 128 bit (khoảng 97/89 chu kỳ). Hiện **giữ 80 bit theo spec**; việc tối ưu để sau (plan, OPT1), không ảnh hưởng chức năng hay hằng thời gian.
+Sau OPT1 chiều mã hóa đạt gần mức nhịp ra (96, 88, 40, 8 nhịp, cộng độ trễ đọc và tầng thanh ghi). `CE1` chậm thêm 1 chu kỳ vì tầng thanh ghi. Chiều giải mã không đổi.
 
-#### Phân tích: nâng `BUF` lên 128 bit và chèn tầng thanh ghi sau Compress (chưa áp dụng)
+**Nhận xét về `ENC12`, `CE11` trước OPT1:** với `BUF` 80 bit và đọc trễ 1, khi còn một word đang đọc thì `cnt + 2·4d > 80` với 4d = 48 hoặc 44. Vì vậy chỉ đọc được một word mỗi 2 chu kỳ (24 hoặc 22 bit/chu kỳ), chậm gần gấp đôi tốc độ nhịp ra (32 bit/chu kỳ).
 
-**Trạng thái:** để sau. Đã ghi vào plan, mục "Tồn đọng tối ưu", việc **OPT1**, làm sau khi có mốc ở P5. Hiện RTL giữ `BUF` 80 bit, Compress tổ hợp.
+#### OPT1: nâng `BUF` và chèn tầng thanh ghi sau Compress (đã áp dụng, D46)
+
+**Trạng thái:** đã làm (2026-12-17). Phân tích ban đầu (giữ để tham khảo) dự kiến `BUF` 128 bit. Mô hình chu kỳ cho thấy khi có cả tầng thanh ghi (phương án B), 128 bit chưa đủ, nên chốt 176 bit (xem bảng chọn độ rộng ở cuối mục này).
 
 **Vì sao mã hóa chậm.** Mỗi lần đọc một word bộ nhớ, codec đẩy 4d bit vào `BUF` (48 bit với `ENC12`, 44 bit với `CE11`). Dữ liệu đọc về sau 1 chu kỳ. Codec chỉ được phát lệnh đọc khi chắc chắn còn chỗ cho cả word đang trên đường về lẫn word mới: `cnt + 4d·(1 + số word đang đọc) ≤ dung lượng BUF`. Với 80 bit, `cnt + 2·48 = cnt + 96 > 80` dù `cnt = 0`. Vì vậy không bao giờ có hai word cùng trên đường, mỗi 2 chu kỳ chỉ đọc được 1 word (24 bit/chu kỳ), trong khi đầu ra lấy 32 bit/chu kỳ.
 
@@ -165,6 +168,19 @@ Số chu kỳ từ `start` tới `done` khi nguồn/đích không chặn (đo �
 - Chiều giải mã không cần tầng này: Decompress chỉ là nhân 11 × 12 bit với hằng 3329, nông hơn nhiều.
 
 **Rủi ro kiểm chứng:** thấp. Testbench codec đã so mọi giá trị với kyber-py và với đáp án độc lập, kiểm số chu kỳ bằng nhau cho mọi dữ liệu cùng `cop`, nhưng không cố định con số tuyệt đối. Sau khi sửa chỉ cần chạy lại, đo số chu kỳ và Yosys, rồi cập nhật bảng số chu kỳ ở trên.
+
+**Chọn độ rộng `BUF` (mô hình chu kỳ, khớp RTL ở 80 bit và 176 bit).** Số chu kỳ `ENC12` / `CE11`, đích không chặn:
+
+| `BUF` (bit) | Không có tầng thanh ghi | Có tầng thanh ghi (B) |
+| ---: | :---: | :---: |
+| 80 | 193 / 201 | 257 / 265 |
+| 128 | 98 / 106 | 130 / 131 |
+| 160 | 98 / 90 | 99 / 106 |
+| **176** | 98 / 90 | **99 / 91** |
+
+Lý do: có tầng thanh ghi thì từ lúc đọc tới lúc đẩy vào `BUF` mất 2 chu kỳ. Để ra 32 bit mỗi chu kỳ, codec phải đọc 2 word trong 3 chu kỳ, tức thường có 2 word trên đường. Điều kiện đọc phải chừa chỗ cho cả hai, cộng phần đang chờ ra. Với `ENC12` cần khoảng `cnt` tới 32 cộng 3 × 48 = 176 bit. Rộng hơn 176 không nhanh thêm.
+
+Chi phí của `BUF` rộng hơn chỉ nằm ở chiều mã hóa: chiều giải mã chỉ thao tác trên 80 bit thấp, nên bộ dịch của nó không đổi.
 
 ### 5.5. Hằng thời gian
 Số chu kỳ của mỗi lệnh chỉ phụ thuộc `cop` và nhịp của nguồn/đích bên ngoài, không phụ thuộc giá trị hệ số. Đặc biệt `CE11`/`CE5` trong Decaps (dữ liệu `c'` bí mật) có thời gian cố định khi đích là `CCMP` (luôn sẵn sàng).
@@ -192,3 +208,4 @@ Số chu kỳ của mỗi lệnh chỉ phụ thuộc `cop` và nhịp của ngu�
 | v0.3 | 2026-12-04 | Mục 5.4: phân tích nâng `BUF` 128 bit và chèn tầng thanh ghi sau Compress; để sau (plan OPT1). RTL không đổi |
 | v0.4 | 2026-12-04 | Mục 5.4: đính chính, đường dài nhất cả core (làm phẳng) ở `poly_alu`, không ở `codec` (P5.2) |
 | v0.5 | 2026-12-05 | Mục 5.4: đường tới hạn cả core ghi theo số Nangate45 |
+| v0.6 | 2026-12-17 | OPT1 (D46): `BUF` 176 bit (giải mã vẫn dùng 80 bit), thanh ghi `y_q` sau Compress. `ENC12` 193 → 99, `CE11` 201 → 91, `CE5` 81 → 67, `CE1` 66 → 67 chu kỳ. Mục 3, 5.4 cập nhật |

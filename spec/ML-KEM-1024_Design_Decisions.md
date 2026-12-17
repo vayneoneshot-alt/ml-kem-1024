@@ -351,6 +351,12 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Hệ quả:** NTT 245 → 252, NTT⁻¹ 312 → 320, BMM 135 → 137, BMS 71 → 73 chu kỳ. KeyGen 8 107 → 8 195 (+1,1 %), Encaps 8 768 → 8 876, Decaps 11 964 → 12 116 (số trung bình 2 148 bài). Chu kỳ nhỏ nhất (làm phẳng, Nangate45) 3,306 → 2,969 ns; logic 175,1 → 177,5 kGE. `mmul` chạy LAT 0..3 trong `tb_mmul`, `tb_bf_unit`.
 - **Còn lại sau D45:** đường dài nhất chuyển sang `codec` (`r0_bank_q` → `buf_q`), rồi đọc RAM và ghi RAM sau `mmul`.
 
+### D46. `codec`: `BUF` 176 bit và thanh ghi sau Compress (OPT1) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** ở chiều mã hóa, kết quả Compress và ghép 4d bit được chốt vào thanh ghi `y_q` (cờ `v_q`), chu kỳ sau mới đẩy vào `BUF`. `BUF` rộng 176 bit; điều kiện đọc word mới là `cnt + 4d·(1 + pend + v) ≤ 176`. Chiều giải mã chỉ dùng 80 bit thấp với điều kiện cũ, hành vi không đổi.
+- **Lý do:** trước OPT1, `ENC12`/`CE11` mất 193/201 chu kỳ cho 96/88 nhịp (BUF 80 bit chỉ cho 1 word trên đường), và đường dài nhất của cả core sau D45 là `r0_bank_q` → Compress → `buf_q`. Thanh ghi cắt đường này; nhưng có nó thì độ trễ từ đọc tới đẩy là 2 chu kỳ, cần 2 word trên đường để ra 32 bit/chu kỳ. Mô hình chu kỳ (spec Codec 5.4) cho `ENC12`/`CE11`: 128 bit → 130/131, 160 → 99/106, 176 → 99/91; rộng hơn không nhanh thêm.
+- **Không chọn:** 128 bit như phân tích ban đầu (chưa đủ khi có tầng thanh ghi). Bỏ tầng thanh ghi, chỉ nâng `BUF` (98/90 chu kỳ với 144 bit): nhanh tương đương nhưng giữ nguyên đường dài nhất. Cho điều kiện đọc tính cả nhịp sắp ra (`co_ready`): giảm được độ rộng nhưng có thể tràn khi đích dừng.
+- **Hệ quả:** `ENC12` 193 → 99, `CE11` 201 → 91, `CE5` 81 → 67, `CE1` 66 → 67 chu kỳ. KeyGen 8 195 → 7 082 (−13,6 %), Encaps 8 876 → 8 422 (−5,1 %), Decaps 12 116 → 11 663 (−3,7 %), trung bình 2 148 bài. Chu kỳ nhỏ nhất (làm phẳng, Nangate45) 2,969 → 2,611 ns; logic 177,5 → 180,5 kGE; flip-flop +146. Thời gian vẫn chỉ phụ thuộc `cop` và nhịp ngoài (D23, C5).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -457,3 +463,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Bỏ D43, quay lại D7 (diện tích) |
 | 2026-12-16 | Thêm D44 (lệnh gộp `SEED`, OPT3.6) |
 | 2026-12-16 | Thêm D45 (`L_MM` = 3, OPT2), thay D38 |
+| 2026-12-17 | Thêm D46 (`codec` `BUF` 176 bit, thanh ghi sau Compress, OPT1) |

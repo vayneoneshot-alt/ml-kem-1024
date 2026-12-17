@@ -222,6 +222,34 @@ Bản giữ phân cấp (2,771 ns) đi nhanh hơn bản làm phẳng (2,969 ns),
 
 **Kiểm chức năng:** lint sạch; `mmul` (11 082 241 cặp × 4 độ trễ), `bf_unit` (LAT 0..3), `poly_alu` khớp vết `alu_cycle.py` từng chu kỳ (L = 3) và kyber-py, 5 bài lỗi cố ý bị bắt; core qua 2 148 bài (`basic`, `random`, `fault`, `edge`) trên Verilator RTL gốc. Chưa chạy Icarus và bản sv2v.
 
+### 2.9. Sau OPT1 (`codec`, D46)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17 13:13, cây làm việc sau OPT1 (chưa commit; trên `5fbc000`). Bản `m8` (OPT2) là cột so.
+
+| Chỉ số | `m8` | **Sau OPT1** | Thay đổi |
+| :--- | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất ước tính | 2,969 ns (336,8 MHz) | **2,611 ns (383,0 MHz)** | −12,1 % |
+| Diện tích logic | 141 665 µm² (177,5 kGE) | **144 058 µm² (180,5 kGE)** | +1,7 % |
+| Diện tích tổng | 662 204 µm² (829,8 kGE) | **664 713 µm² (833,0 kGE)** | +0,4 % |
+| Flip-flop | 69 333 | **69 479** | +146 |
+| Số cell (netlist phẳng) | 484 204 | **477 873** | −1,3 % |
+| `check`, latch | 0, 0 | 0, 0 | |
+| KeyGen (trung bình, chu kỳ) | 8 195 | **7 082** | −13,6 % |
+| Thời gian KeyGen (chu kỳ × chu kỳ nhỏ nhất) | 24,33 µs | **18,49 µs** | −24,0 % |
+
+146 flip-flop thêm gồm 96 bit `BUF` (80 → 176), 48 bit `y_q`, 1 bit `v_q` và 1 bit `cnt`. Module `codec` sau OPT1 là 12 436 µm² (15,6 kGE, `area_hier.txt`). Số cell cả core giảm dù logic tăng: ABC dựng lại phần khác của netlist phẳng, đúng như dao động đã thấy ở mục 2.7.
+
+**Họ đường dài nhất sau OPT1** (`synhier`, 3 000 đường, bản giữ phân cấp, chu kỳ nhỏ nhất 2,654 ns; sau OPT2 là 2,771 ns):
+
+| Họ | Chu kỳ lớn nhất (ns) | Số đường trong 3 000 |
+| :--- | ---: | ---: |
+| `u_alu/op_q` → `u_poly_mem/.../rdata` (phát địa chỉ đọc RAM) | 2,654 | 96 |
+| `u_alu/.../u_mmul/t2` → `u_poly_mem/.../mem` (sau bộ nhân, ghi RAM) | 2,534 | 2 904 |
+
+Họ `codec` (`r0_bank_q` → `buf_q`, 2,771 ns trước OPT1) không còn trong 3 000 đường xấu nhất (dưới 2,52 ns). Hai họ còn lại đều đi qua RAM bằng flip-flop của `poly_mem`: đường đọc (chọn địa chỉ → mux đọc 512 từ) và đường ghi (kết quả `mmul` → mux ghi). Đây là việc tiếp theo nếu còn tối ưu xung nhịp; với SRAM macro thật (mục 5 của `04_Toi_Uu`) hai đường này sẽ khác hẳn.
+
+**Kiểm chức năng:** lint sạch; `codec` khối (44 148 kiểm, 539 bài, 3 bài lỗi cố ý bị bắt), số chu kỳ bằng nhau cho mọi dữ liệu cùng `cop` (C5); core qua 2 148 bài (`basic`, `random`, `fault`, `edge`), `basic +rand +rst_test`, `random +rand`, `fault +s5=2` và `kat1000` (4 000 bài) trên Verilator RTL gốc. Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -254,6 +282,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | OPT3.6: lệnh gộp `SEED` (D44), còn Keccak 2 vòng | 7 626–7 702 (7 663) | 8 275–8 351 (8 312) | 11 328–11 404 (11 364) | 1 895,3 / 1 895,3 |
 | **Bản cuối: OPT3.1–3.4 + 3.6, Keccak 1 vòng** | **8 070–8 146 (8 107)** | **8 731–8 807 (8 768)** | **11 928–12 004 (11 964)** | 2 087,3 / 2 087,3 |
 | **OPT2: `L_MM` = 3 (D45)** | **8 158–8 234 (8 195)** | **8 839–8 915 (8 876)** | **12 080–12 156 (12 116)** | — (chưa đo lại) |
+| **OPT1: `codec` `BUF` 176 + thanh ghi sau Compress (D46)** | **7 045–7 121 (7 082)** | **8 385–8 461 (8 422)** | **11 627–11 703 (11 663)** | — (BMS không đổi) |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 
@@ -281,7 +310,7 @@ Tổng OPT3, bản cuối so với `m5`: KeyGen 10 777 → 8 107 (−24,8 %), En
 Nhận xét cho việc tối ưu sau:
 
 - `BMS` chiếm 30–41 %: mỗi lệnh ≈ 277 chu kỳ, giới hạn bởi tốc độ vắt Keccak (1 word/chu kỳ, thêm 24 chu kỳ hoán vị mỗi 42 word) chứ không bởi ALU. Muốn nhanh hơn phải tăng băng thông Keccak (vắt 64 bit/chu kỳ, hoặc hoán vị nhiều vòng/chu kỳ).
-- `MOVE` có HOST: KeyGen xuất 1 184 nhịp mà mất 2 613 chu kỳ, phần dư chủ yếu do `codec` mã hóa `d = 12` chậm (`ENC12` 193 chu kỳ cho 96 nhịp). OPT1 nhắm đúng chỗ này.
+- `MOVE` có HOST: KeyGen xuất 1 184 nhịp mà mất 2 613 chu kỳ, phần dư chủ yếu do `codec` mã hóa `d = 12` chậm (`ENC12` 193 chu kỳ cho 96 nhịp). OPT1 nhắm đúng chỗ này. Sau OPT1 (D46, bộ `basic`, `+prof`), `MOVE` có HOST còn 1 500 (KeyGen), 1 107 (Encaps), 2 193 (Decaps) chu kỳ.
 - `FETCH` + `EXEC` của `ctrl` chỉ khoảng 2,5 %; chồng lệnh microcode không đáng làm trước.
 
 ---
