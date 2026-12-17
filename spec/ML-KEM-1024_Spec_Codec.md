@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.9 |
+| Phiên bản | v0.10 |
 | Ngày | 2026-12-17 |
 | Module RTL | `codec` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.4, 5) |
@@ -61,7 +61,7 @@ Mã hóa:   push(y, d)  : BUF |= y << cnt;  cnt += d
 
 | Thành phần | Kích thước |
 | :--- | :--- |
-| `BUF` | 176 bit (OPT1, D46). Giải mã chỉ dùng 80 bit thấp (đủ cho `4d − 1 + 32 ≤ 79`); mã hóa dùng cả 176 bit để luôn có tới 2 word trên đường (mục 5.4) |
+| `BUF` | 224 bit (OPT1 D46: 176; D54: 224). Giải mã chỉ dùng 80 bit thấp (đủ cho `4d − 1 + 32 ≤ 79`); mã hóa dùng cả 224 bit để luôn có tới 3 word trên đường (mục 5.4) |
 | `cnt` | 7 bit |
 | Đơn vị hệ số | 4 làn (một word bộ nhớ = 4 hệ số mỗi bước) |
 
@@ -140,7 +140,10 @@ Số chu kỳ từ `start` tới `done` khi nguồn/đích không chặn (đo �
 | | `DEC12` | `DD11` | `DD5` | `DD1` | `ENC12` | `CE11` | `CE5` | `CE1` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Trước OPT1 (`BUF` 80, Compress tổ hợp) | 97 | 89 | 65 | 65 | 193 | 201 | 81 | 66 |
-| **Sau OPT1 (`BUF` 176, thanh ghi sau Compress)** | **97** | **89** | **65** | **65** | **99** | **91** | **67** | **67** |
+| Sau OPT1 (`BUF` 176, thanh ghi sau Compress) | 97 | 89 | 65 | 65 | 99 | 91 | 67 | 67 |
+| **Sau D54 (cổng ghi có thanh ghi, Compress hai tầng, `BUF` 224)** | **98** | **90** | **66** | **66** | **100** | **92** | **68** | **68** |
+
+**D54 (OPT4.7, đường tổng hợp):** (1) giải mã: `w0_en`, `w0_slot`, `w0_w`, `w0_data`, `err` ra từ thanh ghi (dữ liệu về 0 khi không ghi), `done` của lệnh giải mã trễ theo 1 chu kỳ, vẫn trùng lần ghi word 63; codec nội bộ đã rảnh từ chu kỳ trước. (2) mã hóa: Compress tách hai tầng. Chu kỳ dữ liệu đọc về: tích `m = x·2580335` (34 bit, 4 làn) chốt vào `mq` (`ENC12` chốt thẳng vào `rq`); chu kỳ sau: dịch, cộng hằng, chọn bit → `y_q`; chu kỳ sau nữa đẩy vào `BUF`. Có tới 3 word trên đường, điều kiện đọc là `cnt + 4d·(1 + pend + pend2 + v) ≤ 224`. Mỗi lệnh dài thêm 1 chu kỳ. Lý do: các đường `cop_q` → Decompress → ghi RAM (1,94 ns) và đọc RAM → Compress → `y_q` (1,93 ns) ở `m14`; riêng Compress từ thanh ghi đã dài 2,16 ns nên phải tách trong Compress.
 
 Sau OPT1 chiều mã hóa đạt gần mức nhịp ra (96, 88, 40, 8 nhịp, cộng độ trễ đọc và tầng thanh ghi). `CE1` chậm thêm 1 chu kỳ vì tầng thanh ghi. Chiều giải mã không đổi.
 
@@ -212,3 +215,4 @@ Số chu kỳ của mỗi lệnh chỉ phụ thuộc `cop` và nhịp của ngu�
 | v0.7 | 2026-12-17 | D47: Compress tính bằng `((x · 2580335) << d) + 1664 · 2580335` (bằng nhau từng bit với công thức mục 4.2, kiểm vét cạn `x` < q), một phép nhân hằng 12 × 22 bit chung cho mọi `d`. Số chu kỳ không đổi |
 | v0.8 | 2026-12-17 | D50: `ci_ready` tính trước một chu kỳ từ trạng thái kế tiếp và chốt lại (vẫn chỉ phụ thuộc thanh ghi nội bộ, giá trị từng chu kỳ không đổi; assertion so với công thức mục 5.4). Số chu kỳ không đổi |
 | v0.9 | 2026-12-17 | D53: điều kiện lấy ra của giải mã (`pop`) chốt sẵn như `ci_ready` (D50). Giá trị từng chu kỳ và số chu kỳ không đổi |
+| v0.10 | 2026-12-17 | D54: cổng ghi giải mã có thanh ghi (`done` giải mã trễ 1, trùng lần ghi cuối); Compress hai tầng (`mq`), `BUF` 224 bit. Mỗi lệnh dài thêm 1 chu kỳ |

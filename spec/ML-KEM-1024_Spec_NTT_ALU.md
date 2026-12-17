@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.11 (bản nháp) |
+| Phiên bản | v0.12 (bản nháp) |
 | Ngày | 2026-12-17 |
 | Module RTL | `poly_alu` (gồm 8 `bf_unit`: 4 làn dùng chung, 4 làn chỉ cho BMS; ROM zeta, bộ lập lịch) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 (mục 4.3, 4.4, 5) |
@@ -313,3 +313,4 @@ Bản đồ slot cụ thể: spec Ctrl/Mem/HostIF mục A.3.
 | v0.9 | 2026-12-17 | D47: cổng đọc/ghi `poly_mem` của `poly_alu` có thanh ghi (4.3); NTT 260, NTT⁻¹ 329, BMM 139, BMS 75, ADD/SUB 67/131. `alu_cycle.py` thêm tham số `RQ`, `WQ`; vết `trace.vec` sinh lại. `si_ready` lấy từ cờ `bms_go_q` chốt sẵn (mục 2, chức năng không đổi) |
 | v0.10 | 2026-12-17 | D48: NTT/NTT⁻¹ radix-4 (mục 4.6, mới), SCALE 2 word/chu kỳ, cổng ROM zeta thứ ba; NTT 141, NTT⁻¹ 173. D49: thanh ghi toán hạng BaseMul (BMM 140, BMS 76), cờ giải mã lệnh chốt lúc `start`. Mô hình `model/alu_r4.py` |
 | v0.11 | 2026-12-17 | D53: `L_MM` = 4 (thanh ghi phần dư Barrett trong `mmul`): NTT 145, NTT⁻¹ 177, BMM 142, BMS 78; tổng Karatsuba của BaseMul chốt sẵn. Testbench `mmul`, `bf_unit` thêm bản `LAT` = 4 |
+| v0.12 | 2026-12-17 | D54: mỗi làn có bản chép riêng của cờ `is_bm`, `is_bms`, `is_intt` (`mk_dup_ff`), mux đầu vào làn tách thành ứng viên BaseMul và butterfly rồi chọn theo cờ của làn. Số chu kỳ không đổi |

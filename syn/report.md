@@ -359,6 +359,26 @@ Cột "chỉ D52" là bản làm phẳng chạy trước khi thêm D53 (bản gi
 
 **Kiểm chức năng:** lint sạch; `keccak`, `mmul`, `bf_unit` (thêm bản `LAT` = 4), `poly_alu` (vết sinh lại với `L_MM` = 4), `codec` khối kèm lỗi cố ý; core `--neg` (điểm reset của `+neg_ram`, `+neg_clean` dời 5000 → 3000) và 8 bộ (kể cả `kat1000`). Chưa chạy Icarus và bản sv2v.
 
+### 2.15. Sau đợt xung nhịp D54
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
+
+| Chỉ số | `m14` | Lần đầu (thanh ghi trước Compress) | **D54** | Thay đổi so với `m14` |
+| :--- | ---: | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất, làm phẳng | 1,863 ns | 2,191 ns | **1,787 ns (559,6 MHz)** | −4,1 % |
+| Chu kỳ nhỏ nhất, giữ phân cấp | 1,957 ns | 2,159 ns | **1,760 ns** | −10,1 % |
+| Diện tích logic | 215,6 kGE | 216,4 kGE | **217,5 kGE (173 595 µm²)** | +0,9 % |
+| Diện tích tổng | 867,6 kGE | 868,6 kGE | **870,0 kGE** | +0,3 % |
+| Flip-flop | 70 709 | 70 919 | **71 047** | +338 |
+| KeyGen, Encaps, Decaps (chu kỳ) | 5 320, 6 394, 8 943 | 5 332, 6 404, 8 961 | **5 332, 6 404, 8 961** | +12 / +10 / +18 |
+| Thời gian KeyGen | 9,91 µs | — | **9,53 µs** | −3,9 % |
+
+**Lần đầu** đặt thanh ghi `rq` trước Compress: đường `rq` → Compress → `y_q` dài 2,16 ns, xung nhịp tệ đi. Tách Compress hai tầng (nhân hằng → `mq`, rồi dịch/cộng/chọn bit) thì hết.
+
+**Đường xấu nhất:** làm phẳng `u_poly_mem.g_sel[3].u_r0` (bản sao chọn bank) → mux đọc → nhân hằng của Compress → `u_codec.mq` (1,756 ns dữ liệu). Giữ phân cấp: `u_sntt/cfcnt_q` → `cf_q` 1,760, `u_ctrl/ir_q` → ghi/đọc RAM 1,71, RAM → `codec mq` 1,65, rồi đuôi `mmul` → `w0_data`, bộ nhân 12 × 12 và `ctrl ir_q` → `keccak sqb_q` (1,58–1,60).
+
+**Kiểm chức năng:** lint sạch; `poly_alu`, `codec`, `keccak`, `clear_eng`, `poly_mem` khối kèm lỗi cố ý (codec mỗi lệnh +1 chu kỳ); core `--neg` và 8 bộ (kể cả `kat1000`). Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -398,6 +418,7 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | **Sampler 9 B/chu kỳ (D51)** | **5 724–5 765 (5 740)** | **6 797–6 838 (6 814)** | **9 462–9 503 (9 478)** | 1 683,5 / 1 667,5 |
 | **Keccak 2 vòng (D52)** | **5 249–5 271 (5 256)** | **6 310–6 332 (6 318)** | **8 831–8 853 (8 839)** | — / 1 436,5 |
 | **+ `L_MM` = 4 (D53)** | **5 313–5 335 (5 320)** | **6 386–6 408 (6 394)** | **8 935–8 957 (8 943)** | — / 1 468,5 |
+| **Đợt xung nhịp D54 (codec +1 mỗi lệnh)** | **5 325–5 347 (5 332)** | **6 396–6 418 (6 404)** | **8 953–8 975 (8 961)** | — / 1 468,5 |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 

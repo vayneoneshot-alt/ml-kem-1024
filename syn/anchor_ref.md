@@ -207,3 +207,16 @@ Số chu kỳ của mình gồm 512 chu kỳ `CLEAR` cuối mỗi phép (xóa RA
 | **Tổng logic** | **215,6** | **584,1** |
 
 **Cách đọc.** Mình ít chu kỳ hơn ở cả ba phép, nhưng xung nhịp chậm hơn 12 %, nên KeyGen gần bằng (chậm hơn 1,7 %) còn Encaps, Decaps chậm hơn 9–12 % (khoảng cách chu kỳ ở hai phép này nhỏ hơn KeyGen). Diện tích logic bằng khoảng 37 % của họ, chủ yếu vì một lõi Keccak thay cho ba; tích diện tích × thời gian tốt hơn 1,6 lần (tổng) đến 2,7 lần (logic). Còn hai điểm yếu: xung nhịp (đường xấu nhất ở `codec` → ghi RAM và cờ `is_bms` → làn), và 512 chu kỳ `CLEAR` cuối mỗi phép (8 % Encaps, 6 % Decaps; bỏ hẳn `CLEAR` thì KeyGen nhanh hơn họ 8 %, Encaps ngang, Decaps vẫn chậm hơn 5 %). Giới hạn của phép so (trước layout, khác phiên bản Yosys, khác phạm vi chức năng) như mục 4.
+
+## 13. Cập nhật sau đợt xung nhịp D54, cùng flow
+
+| Chỉ số | Core mình `m14` | Sau D54 | Đối chiếu | Sau / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 215,6 | 217,5 | 584,1 | 0,37 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 1,863 | 1,787 | 1,659 | 1,08 |
+| KeyGen / Encaps / Decaps (chu kỳ) | 5 320 / 6 394 / 8 943 | 5 332 / 6 404 / 8 961 | 5 876 / 6 584 / 8 988 | 0,91 / 0,97 / 1,00 |
+| Thời gian KeyGen (µs) | 9,91 | 9,53 | 9,75 | **0,98** |
+| Thời gian Encaps (µs) | 11,91 | 11,44 | 10,92 | 1,05 |
+| Thời gian Decaps (µs) | 16,66 | 16,01 | 14,91 | 1,07 |
+
+KeyGen lần đầu nhanh hơn công trình đối chiếu (2,3 %). Chi tiết ở `syn/report.md` mục 2.15.

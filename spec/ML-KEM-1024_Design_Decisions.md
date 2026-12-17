@@ -399,6 +399,12 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Không chọn:** thêm thanh ghi trên cổng ghi của codec (tốn chu kỳ, trong khi chốt sẵn `pop` đủ); trễ riêng `a`, `b` trong `bf_unit` để bỏ `madd` khỏi đầu vào (+384 flip-flop).
 - **Hệ quả:** NTT 141 → 145, NTT⁻¹ 173 → 177, BMM 140 → 142, BMS 76 → 78; KeyGen 5 256 → 5 320, Encaps 6 318 → 6 394, Decaps 8 839 → 8 943 (đúng ước lượng +64 / +76 / +104). Gộp với D52: chu kỳ nhỏ nhất (làm phẳng) 2,026 → **1,863 ns**, giữ phân cấp 2,089 → 1,957 ns; logic 185,1 → 215,6 kGE; flip-flop +432. Thời gian KeyGen 11,63 → **9,91 µs** (−14,8 %). Đường xấu nhất còn lại: làm phẳng `codec cop_q` → dữ liệu ghi RAM (1,832 ns dữ liệu, qua mux Decompress); giữ phân cấp `is_bms` (fanout lớn) → mux đầu vào làn → `dq` (1,918 ns).
 
+### D54. Đợt xung nhịp sau `m14`: cờ làn, cổng ghi codec, Compress hai tầng, cờ đệm vắt (OPT4.7) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** (1) `poly_alu`: mỗi làn một bản chép cờ `is_bm`, `is_bms`, `is_intt` (24 `mk_dup_ff`). (2) codec giải mã: cổng ghi (`w0_*`, `err`) ra từ thanh ghi, `done` giải mã trễ 1. (3) codec mã hóa: Compress tách hai tầng (tích `x·2580335` chốt vào `mq`, rồi dịch/cộng/chọn bit), `BUF` 176 → 224 bit. (4) `keccak`: cờ đệm vắt chốt sẵn từ trạng thái kế tiếp. (2)–(4) có assertion so với công thức cũ; các thanh ghi mới về 0 khi không dùng.
+- **Lý do:** bốn họ đường dài nhất ở `m14` (`04_Toi_Uu.md` mục 6.8): `is_bms` → làn 1,96 ns, `cop_q` → ghi RAM 1,94, RAM → Compress → `y_q` 1,93, `sqn_q` → `sqb_q` 1,85.
+- **Hai trục trặc khi làm:** chỉ thêm thanh ghi trước Compress thì đường `rq` → Compress → `y_q` dài 2,16 ns (bản làm phẳng 2,191 ns), vì riêng Compress đã quá dài; phải tách trong Compress. Thêm một tầng mà giữ `BUF` 176 bit thì mã hóa thiếu chỗ cho 3 word trên đường, KeyGen +196 chu kỳ; `BUF` 224 bit đưa về +12.
+- **Hệ quả:** mỗi lệnh giải mã và mã hóa dài thêm 1 chu kỳ: KeyGen 5 320 → 5 332, Encaps 6 394 → 6 404, Decaps 8 943 → 8 961. Chu kỳ nhỏ nhất (làm phẳng) 1,863 → 1,787 ns (−4,1 %, ít hơn ước lượng −9 đến −11 %), giữ phân cấp 1,957 → 1,760 ns (−10 %). Logic 215,6 → 217,5 kGE, flip-flop +338. Thời gian KeyGen 9,91 → 9,53 µs. Đường xấu nhất bản làm phẳng: bản sao chọn bank `poly_mem` → mux đọc → nhân hằng của Compress → `mq` (1,756 ns dữ liệu); giữ phân cấp: `sample_ntt` `cfcnt_q` → `cf_q` (1,76), `ctrl ir_q` → RAM (1,71).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -511,3 +517,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-17 | Thêm D50 (nhân bản thanh ghi chọn bank của `poly_mem`, `ci_ready` của codec chốt sẵn; OPT4.4) |
 | 2026-12-17 | Thêm D51 (`sample_ntt` tách 9 byte/chu kỳ, FIFO byte 20, CF 16; OPT4.5) |
 | 2026-12-17 | Thêm D52 (Keccak 2 vòng/chu kỳ, làm lại), D53 (`L_MM` = 4, `pop` codec và tổng Karatsuba chốt sẵn); OPT4.6 |
+| 2026-12-17 | Thêm D54 (đợt xung nhịp sau `m14`: cờ làn, cổng ghi codec, Compress hai tầng, cờ đệm vắt; OPT4.7) |

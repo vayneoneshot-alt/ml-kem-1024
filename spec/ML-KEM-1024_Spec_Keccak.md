@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.8 |
+| Phiên bản | v0.9 |
 | Ngày | 2026-12-17 |
 | Module RTL | `keccak` |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.6 (mục 4.3, 4.5, 5.5) |
@@ -224,3 +224,4 @@ Trong lúc hấp thụ `ek`/`c` từ host, sau mỗi 34 word Keccak hạ `ab_rea
 | v0.6 | 2026-12-16 | OPT3.6, D44: nạp seed một chu kỳ (cổng `seed`, `seed_data`, `seed_imm`, `seed_nb`, mục 4.1b), assertion K7; testbench chạy thêm mỗi bài SHAKE 33/34 byte bằng nạp seed |
 | v0.7 | 2026-12-16 | Bỏ D43: quay lại 1 vòng/chu kỳ (hoán vị 24 chu kỳ) vì 2 vòng tốn khoảng 30 000 µm² mà chỉ bớt khoảng 450 chu kỳ KeyGen. Mọi bảng thời gian về lại như v0.4; nạp seed (v0.6) giữ nguyên |
 | v0.8 | 2026-12-17 | OPT4.6, D52: làm lại 2 vòng Keccak-f mỗi chu kỳ (hoán vị 12 chu kỳ) sau khi chu kỳ xuống khoảng 2 ns (một vòng chỉ 0,94 ns) và sampler 9 B (D51) đủ nhanh để dùng thêm luồng XOF. Mọi bảng thời gian như v0.6. Giao diện và chức năng không đổi |
+| v0.9 | 2026-12-17 | D54: cờ của đệm vắt (`sq_valid`, `sq_two_ok`, đệm còn 0/1/2 word) tính trước từ trạng thái kế tiếp rồi chốt, assertion so với công thức. Giá trị từng chu kỳ, thời gian và giao diện không đổi |

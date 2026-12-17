@@ -337,6 +337,8 @@ Cắt bốn họ đầu, chu kỳ nhỏ nhất (giữ phân cấp) xuống kho�
 | Host 64 bit | khoảng −600 KeyGen | Đổi D1 (giao diện), không còn so ngang với đối chiếu |
 | Tăng số làn hoặc 4 bank | NTT và BMM giảm tới một nửa | Đổi D12, sửa lớn `poly_mem`/`poly_alu` |
 
+**Kết quả đợt xung nhịp (D54, OPT4.7):** 1,863 → 1,787 ns (bản làm phẳng, −4,1 %; giữ phân cấp −10 %), ít hơn ước lượng vì bản làm phẳng đổi đường xấu nhất sang nửa nhân hằng của Compress ngay sau đọc RAM (1,756 ns). Mỗi lệnh codec +1 chu kỳ (KeyGen +12). Họ kế tiếp: `sample_ntt` `cfcnt_q` → `cf_q`, `ctrl ir_q` → RAM (khoảng 1,71–1,76 ns).
+
 **Gợi ý thứ tự:** (1) đợt xung nhịp 4 họ đầu, gần như không tốn chu kỳ; (2) `CLEAR` nhanh; (3) nạp lệnh trước và đệm hấp thụ Keccak. Ba bước này ước KeyGen khoảng 5 320 → 4 650 chu kỳ, chu kỳ khoảng 1,7 ns, thời gian KeyGen khoảng 7,9 µs (khoảng 0,81 lần đối chiếu). Các hướng cần `ctrl` chạy chồng lệnh để sau cùng, vì đổi kiến trúc điều khiển.
 
 ## 7. Nguồn

@@ -123,12 +123,15 @@ module mk_keccak
     logic [1599:0] a_rnd;
 
     assign ab_ready = (phase_q == PH_ABSORB);
-    assign sq_valid = (phase_q == PH_SQUEEZE) && (sqn_q != '0);
+    // co cua dem vat chot san tu trang thai ke tiep (D54): bo so sanh sqn_q khoi duong
+    // sqn_q -> sq_valid/sq_two_ok -> khoi nhan -> sq_fire -> chon nap sqb_q (1 344 bit)
+    logic sqv_q, two_q, z0_q, z1_q, z2_q;
+    assign sq_valid = sqv_q;
     assign ab_fire  = ab_valid && ab_ready;
     assign sq_fire  = sq_valid && sq_ready;
     assign cur_w    = a_q[32*pos_q +: 32];
     assign sq_data  = sq_valid ? sqb_q[31:0] : '0;
-    assign sq_two_ok = (phase_q == PH_SQUEEZE) && (sqn_q >= 6'd2);
+    assign sq_two_ok = two_q;
     assign sq_hi    = sq_two_ok ? sqb_q[63:32] : '0;
     logic  sq_fire2;
     assign sq_fire2 = sq_fire && sq_two;
@@ -136,7 +139,33 @@ module mk_keccak
 
     logic bg_fin, sq_empty_n;
     assign bg_fin     = bg_q && (rnd_q == RL);                       // hoan vi nen xong chu ky nay
-    assign sq_empty_n = (sqn_q - 6'(sq_fire) - 6'(sq_fire2)) == '0;   // dem rong sau chu ky nay
+    assign sq_empty_n = z0_q || (z1_q && sq_fire) || (z2_q && sq_fire2);  // dem rong sau chu ky nay
+
+    // sqn va pha SQUEEZE cua chu ky sau (cung cac nhanh voi khoi tuan tu duoi)
+    logic [5:0] sqn_nx;
+    logic       sqph_nx;
+    always_comb begin
+        sqn_nx  = sqn_q;
+        sqph_nx = (phase_q == PH_SQUEEZE);
+        if (!rst_n || clr || init) begin
+            sqn_nx = '0; sqph_nx = 1'b0;
+        end else if (phase_q == PH_PERM) begin
+            if (rnd_q == RL) begin
+                sqph_nx = (ret_q == PH_SQUEEZE);
+                if (ret_q == PH_SQUEEZE) sqn_nx = rate_c;
+            end
+        end else if (phase_q == PH_SQUEEZE) begin
+            sqn_nx = sqn_q - 6'(sq_fire) - 6'(sq_fire2);
+            if (sq_empty_n && (!bg_q || bg_fin)) sqn_nx = rate_c;
+        end
+    end
+    always_ff @(posedge clk) begin
+        sqv_q <= sqph_nx && (sqn_nx != '0);
+        two_q <= sqph_nx && (sqn_nx >= 6'd2);
+        z0_q  <= (sqn_nx == 6'd0);
+        z1_q  <= (sqn_nx == 6'd1);
+        z2_q  <= (sqn_nx == 6'd2);
+    end
 
     always_comb begin
         ab_x = ab_data;
@@ -231,6 +260,9 @@ module mk_keccak
             end
             if (init && seed && (seed_nb == 2'd0 || seed_nb == 2'd3 || (seed_nb == 2'd1 && seed_imm[15:8] != '0)))
                 $fatal(1, "ASSERT K7: seed nb = %0d, imm = %h", seed_nb, seed_imm);
+            if (sqv_q != ((phase_q == PH_SQUEEZE) && (sqn_q != '0)) || two_q != ((phase_q == PH_SQUEEZE) && (sqn_q >= 6'd2))
+                || z0_q != (sqn_q == '0) || z1_q != (sqn_q == 6'd1) || z2_q != (sqn_q == 6'd2))
+                $fatal(1, "ASSERT keccak: co dem vat chot san lech (D54)");
             if (sq_fire2 && !sq_two_ok)
                 $fatal(1, "ASSERT K6: sq_two khi dem con < 2 word");
             if (ab_ready_d && !ab_ready && !ab_fire_d && !ctl_d)

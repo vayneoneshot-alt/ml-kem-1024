@@ -84,6 +84,19 @@ module mk_poly_alu
         end
     end
 
+    // Ban chep cua is_bm, is_bms, is_intt cho tung lan (D54): moi co lai mux dau vao 3 x 12 bit
+    // va duong gs cua 8 lan; ABC dem fanout bang chuoi BUF_X1 nen chia ra 8 ban, moi ban mot lan.
+    // Moi ban la mot mk_dup_ff (keep_hierarchy) de Yosys khong gop lai.
+    logic [7:0] lbm, lbms, lgs;
+    for (genvar l = 0; l < 8; l++) begin : g_flag
+        mk_dup_ff u_bm  (.clk(clk), .rst_n(rst_n), .en(start || clr),
+                         .d(!clr && ((aop == AOP_BMS) || (aop == AOP_BMM))), .q(lbm[l]));
+        mk_dup_ff u_bms (.clk(clk), .rst_n(rst_n), .en(start || clr),
+                         .d(!clr && (aop == AOP_BMS)), .q(lbms[l]));
+        mk_dup_ff u_gs  (.clk(clk), .rst_n(rst_n), .en(start || clr),
+                         .d(!clr && (aop == AOP_INTT)), .q(lgs[l]));   // GS ca NTT^-1, SCALE = GS a = 0
+    end
+
     // ------------------------------------------------------------ phat lenh NTT / NTT^-1 (radix-4, D48)
     // Moi luot 32 chu ky (j = 0..31):
     //   NTT : st 0, 1, 2 = R4 gop (128, 64), (32, 16), (8, 4); st 3 = LEN2
@@ -293,7 +306,7 @@ module mk_poly_alu
 
     // ------------------------------------------------------------ 4 lan butterfly
     coef_t la [8], lb [8], lz [8], lao [8], lbo [8];
-    logic  lgs;
+    coef_t ma [8], mb [8], mz [8], na [8], nb [8], nz [8];   // ung vien BaseMul / butterfly
 
     // R4: dau ra tang 1 (lan 0..3) tre 1, 2, 3 chu ky
     coef_t d1a [4], d1b_w [4], d2a [4], d2b [4], d3b [4];
@@ -316,53 +329,55 @@ module mk_poly_alu
         a2 = word_coef(fw, 2); a3 = word_coef(fw, 3);
         b2 = word_coef(gw, 2); b3 = word_coef(gw, 3);
 
-        lgs = is_intt;                                         // GS ca NTT^-1, SCALE = GS a = 0
+        // BaseMul (D49, D53) va butterfly tinh rieng, chon theo co chep cua tung lan (D54)
         for (int l = 0; l < 8; l++) begin
-            la[l] = '0; lb[l] = '0; lz[l] = '0;
+            ma[l] = '0; mb[l] = '0; mz[l] = '0;
+            na[l] = '0; nb[l] = '0; nz[l] = '0;
         end
-        if (is_bm) begin
-            lz[0] = a0q;            lb[0] = b0q;               // P0 = a0*b0
-            lz[1] = a1q;            lb[1] = b1q;               // P1 = a1*b1
-            lz[2] = sa0q;           lb[2] = sb0q;              // P2 (Karatsuba, tong chot san D53)
-            la[3] = p0_q; lb[3] = p1_q; lz[3] = gam;           // c0 = P0 + P1*gamma
-            if (is_bms) begin                                  // cap 1 (he so 2, 3)
-                lz[4] = a2q;            lb[4] = b2q;
-                lz[5] = a3q;            lb[5] = b3q;
-                lz[6] = sa1q;           lb[6] = sb1q;
-                la[7] = p0b_q; lb[7] = p1b_q; lz[7] = gamb;
-            end
-        end else begin
-          if (bp0.v) begin
+        mz[0] = a0q;  mb[0] = b0q;                             // P0 = a0*b0
+        mz[1] = a1q;  mb[1] = b1q;                             // P1 = a1*b1
+        mz[2] = sa0q; mb[2] = sb0q;                            // P2 (Karatsuba, tong chot san D53)
+        ma[3] = p0_q; mb[3] = p1_q; mz[3] = gam;               // c0 = P0 + P1*gamma
+        mz[4] = a2q;  mb[4] = b2q;                             // BMS cap 1 (he so 2, 3)
+        mz[5] = a3q;  mb[5] = b3q;
+        mz[6] = sa1q; mb[6] = sb1q;
+        ma[7] = p0b_q; mb[7] = p1b_q; mz[7] = gamb;
+        if (bp0.v) begin
             case (bp0.kind)
                 K_R4: for (int l = 0; l < 4; l++) begin
-                    la[l] = word_coef(r0_data, l); lb[l] = word_coef(r1_data, l); lz[l] = za;
+                    na[l] = word_coef(r0_data, l); nb[l] = word_coef(r1_data, l); nz[l] = za;
                 end
                 K_LEN2: begin
-                    la[0] = word_coef(r0_data, 0); lb[0] = word_coef(r0_data, 2); lz[0] = za;
-                    la[1] = word_coef(r0_data, 1); lb[1] = word_coef(r0_data, 3); lz[1] = za;
-                    la[2] = word_coef(r1_data, 0); lb[2] = word_coef(r1_data, 2); lz[2] = zb;
-                    la[3] = word_coef(r1_data, 1); lb[3] = word_coef(r1_data, 3); lz[3] = zb;
+                    na[0] = word_coef(r0_data, 0); nb[0] = word_coef(r0_data, 2); nz[0] = za;
+                    na[1] = word_coef(r0_data, 1); nb[1] = word_coef(r0_data, 3); nz[1] = za;
+                    na[2] = word_coef(r1_data, 0); nb[2] = word_coef(r1_data, 2); nz[2] = zb;
+                    na[3] = word_coef(r1_data, 1); nb[3] = word_coef(r1_data, 3); nz[3] = zb;
                 end
                 default: begin  // SCALE = GS voi a = 0, z = 128^-1; 2 word: r0 -> lan 0..3, r1 -> 4..7
                     for (int l = 0; l < 4; l++) begin
-                        lb[l] = word_coef(r0_data, l); lz[l] = coef_t'(INV128);
-                        lb[4 + l] = word_coef(r1_data, l); lz[4 + l] = coef_t'(INV128);
+                        nb[l] = word_coef(r0_data, l); nz[l] = coef_t'(INV128);
+                        nb[4 + l] = word_coef(r1_data, l); nz[4 + l] = coef_t'(INV128);
                     end
                 end
             endcase
-          end
-          // R4 tang 2 (khong trung SCALE: cho L + 2 chu ky truoc SCALE)
-          if (r4a) for (int l = 0; l < 4; l++) begin
-              la[4 + l] = d2a[l]; lb[4 + l] = d1a[l]; lz[4 + l] = zc;
-          end else if (r4b) for (int l = 0; l < 4; l++) begin
-              la[4 + l] = d3b[l]; lb[4 + l] = d2b[l]; lz[4 + l] = zc;
-          end
+        end
+        // R4 tang 2 (khong trung SCALE: cho L + 2 chu ky truoc SCALE)
+        if (r4a) for (int l = 0; l < 4; l++) begin
+            na[4 + l] = d2a[l]; nb[4 + l] = d1a[l]; nz[4 + l] = zc;
+        end else if (r4b) for (int l = 0; l < 4; l++) begin
+            na[4 + l] = d3b[l]; nb[4 + l] = d2b[l]; nz[4 + l] = zc;
+        end
+        for (int l = 0; l < 8; l++) begin
+            // lan 4..7 chi dung BaseMul khi BMS (BMM: cap 1 khong vao lan nay)
+            if (lbm[l] && (l < 4 || lbms[l])) begin la[l] = ma[l]; lb[l] = mb[l]; lz[l] = mz[l]; end
+            else if (lbm[l])                 begin la[l] = '0;    lb[l] = '0;    lz[l] = '0;    end
+            else                             begin la[l] = na[l]; lb[l] = nb[l]; lz[l] = nz[l]; end
         end
     end
 
     for (genvar l = 0; l < 8; l++) begin : g_lane
         mk_bf_unit #(.LAT(L)) u_bf (
-            .clk(clk), .rst_n(rst_n), .clr(clr), .gs(lgs),
+            .clk(clk), .rst_n(rst_n), .clr(clr), .gs(lgs[l]),
             .a(la[l]), .b(lb[l]), .z(lz[l]), .a_o(lao[l]), .b_o(lbo[l])
         );
     end
@@ -551,6 +566,8 @@ module mk_poly_alu
         if (rst_n && !clr && (r4a || r4b) && bp0.v && bp0.kind == K_SCALE)
             $fatal(1, "ASSERT poly_alu: R4 tang 2 trung SCALE o lan 4..7");
         if (rst_n && !clr && bms_go_q != (fe_q && is_bms)) $fatal(1, "ASSERT poly_alu: bms_go_q lech");
+        if (rst_n && (lbm != {8{is_bm}} || lbms != {8{is_bms}} || lgs != {8{is_intt}}))
+            $fatal(1, "ASSERT poly_alu: co chep lech (D54)");
     end
 `endif
 endmodule
