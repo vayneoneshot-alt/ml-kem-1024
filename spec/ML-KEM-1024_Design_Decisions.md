@@ -363,6 +363,18 @@ Trường hợp: phần `ek` bên trong `dk` có hệ số 12 bit ≥ q nhưng `
 - **Không chọn:** thanh ghi trong `poly_mem` (đổi độ trễ đọc của mọi khối: codec, host_if, sampler); phát lệnh sớm một chu kỳ để giữ số chu kỳ (phức tạp vì BMS phụ thuộc `si_valid` cùng chu kỳ).
 - **Hệ quả:** NTT 252 → 260, NTT⁻¹ 320 → 329, BMM 137 → 139, BMS 73 → 75, ADD/SUB 65 → 67. KeyGen 7 082 → 7 178 (+1,4 %), Encaps 8 422 → 8 551, Decaps 11 663 → 11 843. Chu kỳ nhỏ nhất (làm phẳng, Nangate45) 2,611 → 2,179 ns; logic 180,5 → 177,0 kGE; thời gian KeyGen 18,49 → 15,64 µs. Đường còn lại (giữ phân cấp, 2,283 ns): `cop_q` của codec → ghi RAM và → `keccak`, `mmul` → `w0_data`, chọn toán hạng BaseMul → `mmul`.
 
+### D48. NTT/NTT⁻¹ radix-4 (OPT4.3) — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** gộp hai tầng mỗi lượt đọc/ghi RAM. NTT: R4 (128, 64), (32, 16), (8, 4), rồi len 2. NTT⁻¹: len 2, R4 (4, 8), (16, 32), (64, 128), rồi SCALE 2 word/chu kỳ. Làn `bf_unit` 0..3 làm tầng 1, 4..7 làm tầng 2; kết quả tầng 1 qua thanh ghi trước khi vào tầng 2; ROM zeta thêm cổng thứ ba. Lịch chi tiết ở spec NTT/ALU mục 4.6.
+- **Lý do:** NTT/NTT⁻¹ chiếm 29–34 % số chu kỳ. Băng thông RAM (2 word đọc + 2 ghi mỗi chu kỳ) là giới hạn, không phải số butterfly: radix-2 chỉ dùng 4 trong 8 làn. Gộp hai tầng dùng đủ 8 làn với cùng băng thông, mỗi lượt vẫn 32 chu kỳ. Bản đồ bank D12 vẫn dùng được vì các cặp đọc/ghi trong nhóm bốn word đều khác nhau đúng một bit.
+- **Mô hình trước khi làm:** `model/alu_r4.py` (Engine của `alu_cycle.py`) so 3 cách gộp × có/không thanh ghi giữa hai tầng × SCALE 1/2 word. Chọn cách tốt nhất (141/173 chu kỳ). Ước lượng ban đầu "giảm một nửa" hóa ra đúng (−46 %, −47 %); ước lượng thô giữa chừng "−33 %" là sai vì đã giả định khoảng chờ giữa lượt lớn.
+- **Không chọn:** bỏ thanh ghi giữa hai tầng (nhanh hơn 2 chu kỳ, thêm đường tổ hợp bộ nhân → bộ nhân); gộp len 2 với len 4 (cùng số lượt).
+- **Hệ quả:** NTT 260 → 141, NTT⁻¹ 329 → 173. KeyGen 7 178 → 6 226, Encaps 8 551 → 7 295, Decaps 11 843 → 9 955. Đường dài nhất (làm phẳng) 2,179 → 2,279 ns vì thêm mux ở đầu vào làn làm dài đường chọn toán hạng BaseMul; D49 xử lý tiếp. Logic 177,0 → 180,2 kGE.
+
+### D49. Thanh ghi toán hạng BaseMul, cờ giải mã lệnh chốt sẵn — `ĐÃ CHỌN` (2026-12-17)
+- **Chọn:** toán hạng tầng A của BaseMul (hệ số đã chọn theo cặp `p`) được chốt một chu kỳ trước khi vào làn; các cờ `is_ntt`, `is_bm`... chốt lúc `start` thay cho giải mã `op_q` (bỏ `op_q`). `L_BMW` + 1 (`alu_cycle.py` tham số `BQ`).
+- **Lý do:** sau D48, đường dài nhất là `pc[0].p` (fanout lớn, chuỗi đệm khoảng 0,9 ns) → chọn hệ số → cộng Karatsuba → `mmul.bi`, 2,360 ns (giữ phân cấp). Nhân bản thanh ghi đã thử ở OPT2 và không có tác dụng trong flow này.
+- **Hệ quả:** BMM 139 → 140, BMS 75 → 76; KeyGen 6 226 → 6 242. Giữ phân cấp 2,360 → 2,175 ns; làm phẳng 2,279 → 2,265 ns. Đường xấu nhất bản làm phẳng: `poly_mem.r0_bank_q` (fanout, chuỗi đệm khoảng 0,6 ns) → Compress của codec → `y_q`. Các họ còn lại trải đều 2,0–2,2 ns (codec → `keccak`, `mmul` → ghi, Compress).
+
 ---
 
 ## 4. Hệ quả và ràng buộc rút ra từ các lựa chọn
@@ -471,3 +483,4 @@ ROM zeta 128 phần tử, γ lấy từ ROM zeta; Barrett `m = 5039, k = 24` rú
 | 2026-12-16 | Thêm D45 (`L_MM` = 3, OPT2), thay D38 |
 | 2026-12-17 | Thêm D46 (`codec` `BUF` 176 bit, thanh ghi sau Compress, OPT1) |
 | 2026-12-17 | Thêm D47 (cổng RAM của `poly_alu` có thanh ghi, OPT-RAM) |
+| 2026-12-17 | Thêm D48 (NTT/NTT⁻¹ radix-4, OPT4.3), D49 (thanh ghi toán hạng BaseMul) |

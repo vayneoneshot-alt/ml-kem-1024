@@ -5,7 +5,7 @@
 //   Mo hinh da kiem lich nay: khong trung bank (A2), khong doc du lieu cu (A3), A7.
 // Bo 2 - kyber-py (vectors/block/ntt_alu/cases.vec): ket qua khop kyber-py; slot doi qua
 //   nhieu to hop parity; BMS voi si_valid ngau nhien 50%; so chu ky NTT/INTT/BMM/ADD/SUB
-//   bang cong thuc spec theo L_MM (NTT 133 + 2*L + G44, INTT 165 + 2*L + G44 voi G44 = max(0, 2L - 4) (radix-4, D48), BMM 133 + 2*L, ADD/SUB 67/131; L = 3: 141, 173, 139).
+//   bang cong thuc spec theo L_MM (NTT 133 + 2*L + G44, INTT 165 + 2*L + G44 voi G44 = max(0, 2L - 4) (radix-4, D48), BMM 134 + 2*L (D49), ADD/SUB 67/131; L = 3: 141, 173, 140).
 // Loi co y (tb/poly_alu/neg.txt): +neg_data, +neg_time, +neg_a4, +neg_bmspar, +neg_busy
 module tb_poly_alu;
     import mk_pkg::*;
@@ -291,7 +291,7 @@ module tb_poly_alu;
                         for (int w = 0; w < 64; w++) buf_w[w] = inw[128 + w];
                         load_slot(d);
                     end
-                    cnt = 133 + 2 * int'(L_MM);
+                    cnt = 134 + 2 * int'(L_MM);
                 end
                 default: begin
                     d = as[idx % 4][0]; a = as[idx % 4][1]; b = as[idx % 4][2];

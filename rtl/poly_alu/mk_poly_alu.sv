@@ -52,15 +52,14 @@ module mk_poly_alu
     localparam int unsigned L   = L_MM;
     localparam int unsigned G44 = (2 * L > 4) ? 2 * L - 4 : 0;   // cho R4 128 <-> 32 (D48)
     localparam int unsigned NBP = L + 4;          // bp[0..L+3]: tang 2 radix-4 can toi bp[L+3]
-    localparam int unsigned NBM = 2 * L + 3;      // so tang dieu khien cap BaseMul (0 .. 2L+2)
-    localparam int unsigned NDD = 2 * L + 2;      // do dai hang doi word dst cu
+    localparam int unsigned NBM = 2 * L + 4;      // so tang dieu khien cap BaseMul (0 .. 2L+3; D49 +1)
+    localparam int unsigned NDD = 2 * L + 3;      // do dai hang doi word dst cu
 
     localparam logic [1:0] K_R4 = 2'd0, K_LEN2 = 2'd1, K_SCALE = 2'd2;
 
     // ------------------------------------------------------------ thanh ghi lenh
     logic       busy_q, fe_q;
     logic       bms_go_q;      // = fe_q && is_bms, chot san cho si_ready (D47, duong tong hop)
-    logic [2:0] op_q;
     slot_t      dst_q, a_q, b_q;
     logic       acc_q, same_q;
     logic [2:0] st_q;
@@ -68,16 +67,21 @@ module mk_poly_alu
     logic [2:0] gap_q;
     logic       ph_q;
 
+    // co giai ma lenh chot san luc start (D49: thay giai ma op_q, bo tang giai ma khoi duong toan hang)
     logic is_ntt, is_intt, is_bf, is_bms, is_bmm, is_bm, is_as, is_sub;
-    always_comb begin
-        is_ntt  = op_q == AOP_NTT;
-        is_intt = op_q == AOP_INTT;
-        is_bf   = is_ntt | is_intt;
-        is_bms  = op_q == AOP_BMS;
-        is_bmm  = op_q == AOP_BMM;
-        is_bm   = is_bms | is_bmm;
-        is_as   = (op_q == AOP_ADD) | (op_q == AOP_SUB);
-        is_sub  = op_q == AOP_SUB;
+    always_ff @(posedge clk) begin
+        if (!rst_n || clr) begin
+            {is_ntt, is_intt, is_bf, is_bms, is_bmm, is_bm, is_as, is_sub} <= '0;
+        end else if (start) begin
+            is_ntt  <= aop == AOP_NTT;
+            is_intt <= aop == AOP_INTT;
+            is_bf   <= (aop == AOP_NTT) | (aop == AOP_INTT);
+            is_bms  <= aop == AOP_BMS;
+            is_bmm  <= aop == AOP_BMM;
+            is_bm   <= (aop == AOP_BMS) | (aop == AOP_BMM);
+            is_as   <= (aop == AOP_ADD) | (aop == AOP_SUB);
+            is_sub  <= aop == AOP_SUB;
+        end
     end
 
     // ------------------------------------------------------------ phat lenh NTT / NTT^-1 (radix-4, D48)
@@ -188,11 +192,11 @@ module mk_poly_alu
     // ------------------------------------------------------------ may trang thai phat lenh
     always_ff @(posedge clk) begin
         if (!rst_n || clr) begin
-            busy_q <= 1'b0; fe_q <= 1'b0; op_q <= '0; bms_go_q <= 1'b0;
+            busy_q <= 1'b0; fe_q <= 1'b0; bms_go_q <= 1'b0;
             dst_q <= '0; a_q <= '0; b_q <= '0; acc_q <= 1'b0; same_q <= 1'b0;
             st_q <= '0; j_q <= '0; gap_q <= '0; ph_q <= 1'b0;
         end else if (start) begin
-            busy_q <= 1'b1; fe_q <= 1'b1; op_q <= aop; bms_go_q <= aop == AOP_BMS;
+            busy_q <= 1'b1; fe_q <= 1'b1; bms_go_q <= aop == AOP_BMS;
             dst_q <= s_dst; a_q <= s_a; b_q <= s_b; acc_q <= acc;
             same_q <= (^s_a) == (^s_b);
             st_q <= '0; j_q <= '0; gap_q <= '0; ph_q <= 1'b0;
@@ -257,15 +261,16 @@ module mk_poly_alu
     // ban sao cac phan tu dung truong (Icarus 13 chua ho tro mang unpacked cua struct)
     /* verilator lint_off UNUSEDSIGNAL */
     bp_t   bp0, bpL, e1, e2, e3;
-    bm_t   pc0, pcM, pcE;
+    bm_t   pc0, pcA, pcM, pcE;
     /* verilator lint_on UNUSEDSIGNAL */
     assign bp0 = bp[0];
     assign bpL = bp[L];
     assign e1  = bp[L+1];
     assign e2  = bp[L+2];
     assign e3  = bp[L+3];
-    assign pc0 = pc[0];
-    assign pcM = pc[L+1];
+    assign pc0 = pc[0];          // du lieu RAM cua cap ve
+    assign pcA = pc[1];          // cap vao tang A (sau thanh ghi toan hang, D49)
+    assign pcM = pc[L+2];
     assign pcE = pc[NBM-1];
     logic  [6:0] za_idx, zb_idx;
     coef_t za, zb, zc, gam, gamb;
@@ -295,6 +300,7 @@ module mk_poly_alu
     // BaseMul: toan hang cap hien tai (tang A)
     word_t fw, gw, gq, fq, fs_q, fs1_q;
     coef_t a0, a1, b0, b1, a2, a3, b2, b3;
+    coef_t a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q;   // toan hang tang A da chot (0 neu khong co cap)
     // ket qua tang A da chot: P0, P1, P2 (cap 1 cua BMS: p*b_q)
     coef_t p0_q, p1_q, p2_q, p0b_q, p1b_q, p2b_q;
 
@@ -314,18 +320,14 @@ module mk_poly_alu
             la[l] = '0; lb[l] = '0; lz[l] = '0;
         end
         if (is_bm) begin
-            if (pc0.v) begin
-                lz[0] = a0;           lb[0] = b0;              // P0 = a0*b0
-                lz[1] = a1;           lb[1] = b1;              // P1 = a1*b1
-                lz[2] = madd(a0, a1); lb[2] = madd(b0, b1);    // P2 (Karatsuba)
-            end
+            lz[0] = a0q;            lb[0] = b0q;               // P0 = a0*b0
+            lz[1] = a1q;            lb[1] = b1q;               // P1 = a1*b1
+            lz[2] = madd(a0q, a1q); lb[2] = madd(b0q, b1q);    // P2 (Karatsuba)
             la[3] = p0_q; lb[3] = p1_q; lz[3] = gam;           // c0 = P0 + P1*gamma
             if (is_bms) begin                                  // cap 1 (he so 2, 3)
-                if (pc0.v) begin
-                    lz[4] = a2;           lb[4] = b2;
-                    lz[5] = a3;           lb[5] = b3;
-                    lz[6] = madd(a2, a3); lb[6] = madd(b2, b3);
-                end
+                lz[4] = a2q;            lb[4] = b2q;
+                lz[5] = a3q;            lb[5] = b3q;
+                lz[6] = madd(a2q, a3q); lb[6] = madd(b2q, b3q);
                 la[7] = p0b_q; lb[7] = p1b_q; lz[7] = gamb;
             end
         end else begin
@@ -402,6 +404,7 @@ module mk_poly_alu
             for (int i = 0; i <= int'(L); i++) begin c1d[i] <= '0; c1db[i] <= '0; end
             for (int i = 0; i < int'(NDD); i++) dd[i] <= '0;
             gq <= '0; fq <= '0; fs_q <= '0;
+            {a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q} <= '0;
             p0_q <= '0; p1_q <= '0; p2_q <= '0; c0_q <= '0;
             p0b_q <= '0; p1b_q <= '0; p2b_q <= '0; c0b_q <= '0;
             h0_q <= '0; aq <= '0; capa_q <= 1'b0; aw_q <= '0;
@@ -435,6 +438,9 @@ module mk_poly_alu
                 gq <= r0_data;
                 fq <= r1_data;
             end
+            // toan hang tang A (D49): chon theo cap o pc0, vao lan o pcA
+            if (pc0.v) {a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q} <= {a0, a1, b0, b1, a2, a3, b2, b3};
+            else       {a0q, a1q, b0q, b1q, a2q, a3q, b2q, b3q} <= '0;
             p0_q <= lao[0]; p1_q <= lao[1]; p2_q <= lao[2];
             p0b_q <= lao[4]; p1b_q <= lao[5]; p2b_q <= lao[6];
             c1d[0] <= c1pre; c1db[0] <= c1preb;

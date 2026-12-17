@@ -2,9 +2,9 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.22 (bản nháp) |
+| Phiên bản | v0.23 (bản nháp) |
 | Ngày | 2026-12-17 |
-| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D47) |
+| Cơ sở | `spec/ML-KEM-1024_Spec_Top.md` v0.8 và 5 spec khối; `spec/ML-KEM-1024_Design_Decisions.md` (D1–D49) |
 | Mục tiêu | Một core ML-KEM-1024 full hardware, **đúng chức năng bit-by-bit** với FIPS 203, qua mô phỏng (Verilator, Icarus) và tổng hợp (Yosys; số chính thức với Nangate45) (D5, D25) |
 
 ---
@@ -190,8 +190,8 @@ Người dùng duyệt làm tuần tự ba bước; rủi ro thì dừng báo, v
 | ID | Việc | Trạng thái |
 | :--- | :--- | :--- |
 | OPT4.1 | Cắt đường qua RAM: cổng `poly_mem` của `poly_alu` có thanh ghi, kèm ba sửa đường nhỏ (D47) | **Xong (2026-12-17).** 2,611 → 2,179 ns; KeyGen 7 082 → 7 178 chu kỳ; thời gian KeyGen 18,49 → 15,64 µs |
-| OPT4.2 | Mô hình chu kỳ NTT radix-4 (gộp 2 tầng/lượt, 8 `bf_unit`) | Đang làm |
-| OPT4.3 | RTL radix-4 | Chưa làm |
+| OPT4.2 | Mô hình chu kỳ NTT radix-4 (gộp 2 tầng/lượt, 8 `bf_unit`) | **Xong (2026-12-17).** `model/alu_r4.py`: so 3 cách gộp; chọn (128, 64)(32, 16)(8, 4) + len 2, thanh ghi giữa hai tầng, SCALE 2 word: NTT 141, NTT⁻¹ 173 |
+| OPT4.3 | RTL radix-4 (D48), kèm thanh ghi toán hạng BaseMul (D49) | **Xong (2026-12-17).** NTT 260 → 141, NTT⁻¹ 329 → 173; KeyGen 7 178 → 6 242; 2,179 → 2,265 ns (radix-4 làm dài đường chọn toán hạng, D49 lấy lại một phần); thời gian KeyGen 15,64 → 14,14 µs |
 
 ### OPT3 — Tối ưu chuỗi sinh Â (2026-12-16)
 
@@ -297,3 +297,4 @@ Mỗi mốc kết thúc bằng một commit có tag (`m0` … `m6`) và cập nh
 | v0.20 | 2026-12-16 | OPT2 xong (D45): `L_MM` 2 → 3, thêm thanh ghi đầu vào `mmul`. Chu kỳ nhỏ nhất 3,306 → 2,969 ns, KeyGen 8 107 → 8 195 chu kỳ (số liệu ở `syn/report.md` mục 2.8). Thử nhân bản `pc0.p` không có lợi, đã bỏ |
 | v0.21 | 2026-12-17 | OPT1 xong (D46): `codec` `BUF` 80 → 176 bit (giải mã vẫn 80), thanh ghi sau Compress. KeyGen 8 195 → 7 082, Encaps 8 876 → 8 422, Decaps 12 116 → 11 663 chu kỳ; đường dài nhất 2,969 → 2,611 ns; logic 177,5 → 180,5 kGE (`syn/report.md` mục 2.9) |
 | v0.22 | 2026-12-17 | Thêm OPT4 (xung nhịp và NTT radix-4). OPT4.1 xong (D47): cổng RAM của `poly_alu` có thanh ghi; 2,611 → 2,179 ns, KeyGen 7 178 chu kỳ |
+| v0.23 | 2026-12-17 | OPT4.2, OPT4.3 xong (D48, D49): NTT radix-4, thanh ghi toán hạng BaseMul. KeyGen 6 242, Encaps 7 315, Decaps 9 979 chu kỳ; 2,265 ns; thời gian KeyGen 14,14 µs (`syn/report.md` mục 2.11) |

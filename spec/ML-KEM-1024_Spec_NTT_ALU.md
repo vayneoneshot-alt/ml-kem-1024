@@ -2,11 +2,11 @@
 
 | Mục | Nội dung |
 | :--- | :--- |
-| Phiên bản | v0.9 (bản nháp) |
+| Phiên bản | v0.10 (bản nháp) |
 | Ngày | 2026-12-17 |
 | Module RTL | `poly_alu` (gồm 8 `bf_unit`: 4 làn dùng chung, 4 làn chỉ cho BMS; ROM zeta, bộ lập lịch) |
 | Spec cha | `ML-KEM-1024_Spec_Top.md` v0.8 (mục 4.3, 4.4, 5) |
-| Quyết định | D8 (4 butterfly), D9 (Barrett), D38, D45 (`L_MM = 3`), D47 (cổng RAM có thanh ghi), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
+| Quyết định | D8 (4 butterfly), D9 (Barrett), D38, D45 (`L_MM = 3`), D47 (cổng RAM có thanh ghi), D48 (radix-4), D49 (thanh ghi toán hạng BaseMul), D12 (2 bank XOR), D13 (ALU dùng chung), D23, D26 |
 | Chuẩn | FIPS 203 Alg. 9 (NTT), 10 (NTT⁻¹), 11 (MultiplyNTTs), 12 (BaseCaseMultiply) |
 | Mô hình tham chiếu | `model/alu.py` (chức năng), `model/alu_cycle.py` (theo chu kỳ, D26) — khớp nhau và khớp kyber-py; core chạy với mô hình theo chu kỳ đạt `smoke`, `basic`, `fault` |
 
@@ -139,6 +139,8 @@ Hai cổng đọc ROM (NTT tầng `len = 2` cần 2 zeta/chu kỳ).
 
 Ký hiệu: word `w` của slot `s` chứa `f[4w .. 4w+3]`. "Cặp word" là hai word đọc cùng chu kỳ qua `r0`, `r1` và ghi cùng chu kỳ qua `w0`, `w1`.
 
+**Từ D48 (2026-12-17), RTL chạy NTT/NTT⁻¹ theo lịch radix-4 ở mục 4.6.** Mục 4.1, 4.2 vẫn mô tả đúng phép tính từng tầng (cặp, zeta); chỉ cách gộp tầng và thứ tự phát lệnh đổi.
+
 ### 4.1. NTT (Alg. 9)
 Bảy tầng `len = 128, 64, 32, 16, 8, 4, 2`. Ở tầng `len`, khối `b` (`b = 0 .. 128/len − 1`) dùng
 $$k = 128/\text{len} + b, \qquad \zeta = \mathrm{ZETA}[k]$$
@@ -173,6 +175,34 @@ Bảng dưới là trước D47 (số chu kỳ đo bằng `model/alu_cycle.py`, 
 | NTT⁻¹ | 288 + 8 × (`L_BF` − 1) | 296 | 304 | 312 | 320 |
 
 **Quan sát (P1.6):** vì mỗi tầng phát đọc từ word thấp lên cao, word ghi muộn nhất của tầng trước luôn được tầng sau đọc muộn; bỏ hẳn khoảng chờ giữa các tầng vẫn đúng khi `L_BF` nhỏ (đã thử `L_MM` = 0..2, tiết kiệm khoảng 12 chu kỳ mỗi NTT). Spec **giữ** khoảng chờ cho đơn giản và để assertion A3 dễ kiểm; đây là một hướng tối ưu cho sau (D25).
+
+### 4.6. Lịch radix-4 (D48, OPT4.3)
+
+Ý tưởng: gộp hai tầng liền nhau vào một lượt đọc/ghi RAM. Băng thông RAM vẫn là 2 word đọc và 2 word ghi mỗi chu kỳ, nhưng mỗi hệ số được đọc một lần cho hai tầng. 8 làn `bf_unit` chia đôi: làn 0..3 làm tầng 1, làn 4..7 làm tầng 2.
+
+**Các lượt (mỗi lượt 32 chu kỳ phát lệnh):**
+
+| | Lượt 0 | Lượt 1 | Lượt 2 | Lượt 3 | Lượt 4 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| NTT | R4 (128, 64) | R4 (32, 16) | R4 (8, 4) | len 2 | — |
+| NTT⁻¹ | len 2 | R4 (4, 8) | R4 (16, 32) | R4 (64, 128) | SCALE 2 word/chu kỳ |
+
+**Nhóm bốn word của lượt R4.** Gọi `D` là khoảng cách word của tầng lớn (`len/4`), `e = D/2`. Nhóm thứ `qi` (0..15) gồm `q0 = w`, `q1 = w + e`, `q2 = w + D`, `q3 = w + D + e`, với `w` thuộc nửa thấp của nửa thấp mỗi khối. Hai word bất kỳ khác nhau đúng một bit thì khác parity, nên khác bank (D12 giữ nguyên).
+
+- NTT: chu kỳ 1 đọc `(q0, q2)`, chu kỳ 2 đọc `(q1, q3)`. Tầng 1 (len lớn) làm CT trên `(q0, q2)` và `(q1, q3)` cùng zeta `z1 = ZETA[128/len + b]`. Tầng 2 làm CT trên `(q0', q1')` với `z2 = ZETA[256/len + 2b]` (lô A) và `(q2', q3')` với `z3 = z2 + 1 chỉ số` (lô B). Ghi `(q0, q1)` rồi `(q2, q3)`.
+- NTT⁻¹: chu kỳ 1 đọc `(q0, q1)`, chu kỳ 2 đọc `(q2, q3)`. Tầng 1 (len nhỏ) làm GS với `z2 = ZETA[512/len − 1 − 2b]` và `z3 = ZETA[512/len − 2 − 2b]` (len là tầng lớn). Tầng 2 làm GS trên `(q0', q2')` (lô A) và `(q1', q3')` (lô B) với `z1 = ZETA[256/len − 1 − b]`. Ghi `(q0, q2)` rồi `(q1, q3)`.
+
+Cả hai chiều dùng chung dây nối: kết quả tầng 1 được chốt 1, 2, 3 chu kỳ (`d1a`, `d2a`, `d2b`, `d3b`). Lô A lấy `(d2a, d1a)`, lô B lấy `(d3b, d2b)`. Toán hạng tầng 2 luôn từ thanh ghi, không có đường tổ hợp từ bộ nhân tầng 1 sang tầng 2. Zeta tầng 2 đọc từ cổng ROM thứ ba (`bp[L+2].k2`).
+
+**Độ trễ (tính theo chu kỳ RAM đọc `c` của nửa đầu):** dữ liệu về `c + 1`, tầng 1 ra `c + 1 + L`, lô A vào tầng 2 ở `c + 3 + L`, ra `c + 3 + 2L`, ghi RAM ở `c + 4 + 2L` (lô B sau 1 chu kỳ). Lượt len 2 và SCALE giữ lịch radix-2 (ghi ở `c + 2 + L`). SCALE dùng cả 8 làn: `r0` vào làn 0..3, `r1` vào làn 4..7.
+
+**Khoảng chờ giữa hai lượt** (nhỏ nhất, `model/alu_r4.py` tính rồi kiểm bằng công thức RTL với `L_MM` = 0..3): R4 → R4 là 0, riêng chỗ chuyển giữa lượt có tầng 128 và lượt có tầng 32 là `max(0, 2·L_MM − 4)`; R4 → len 2 hoặc SCALE là `L_MM + 2` (để cổng ghi của lượt sau không trùng lượt trước). Với `L_MM` = 3: NTT chờ 0, 2, 0, 5; NTT⁻¹ chờ 0, 0, 2, 5.
+
+**Số chu kỳ** (từ lệnh đọc đầu tới `done`): NTT 133 + 2·`L_MM` + `G44`, NTT⁻¹ 165 + 2·`L_MM` + `G44`, với `G44 = max(0, 2·L_MM − 4)`. Với `L_MM` = 3: **NTT 141, NTT⁻¹ 173** (trước D48: 260, 329).
+
+**Kiểm chứng:** `model/alu_r4.py` so với `alu.py` trên 16 slot (dữ liệu ngẫu nhiên và biên), Engine kiểm không trùng bank, không trùng cổng, không đọc dữ liệu cũ (A3). `CycleAlu` dùng lịch này làm chuẩn; vết `trace.vec` sinh lại, testbench `poly_alu` khớp từng chu kỳ.
+
+**Các phương án đã so** (mô hình, `L_MM` = 3): gộp (128, 64)(32, 16)(8, 4) rồi len 2 là tốt nhất (141/173). Gộp 128 riêng, (64, 32)(16, 8), 4 riêng: 171/203. Gộp (128, 64)(32, 16), 8 và 4 riêng: 173/205. SCALE 1 word/chu kỳ: NTT⁻¹ thêm 32 chu kỳ. Không có thanh ghi giữa hai tầng (X = 0): nhanh hơn 2 chu kỳ nhưng có đường tổ hợp từ bộ nhân tầng 1 sang tầng 2.
 
 ### 4.4. BaseMul: BMS, BMM (Alg. 11, 12)
 Mỗi word `w` gồm 2 cặp base-case: `p = 0` (hệ số `4w, 4w+1`, $\gamma = \gamma_{2w}$) và `p = 1` (hệ số `4w+2, 4w+3`, $\gamma = \gamma_{2w+1}$). Mỗi cặp dùng Karatsuba, **4 phép nhân**:
@@ -280,3 +310,4 @@ Bản đồ slot cụ thể: spec Ctrl/Mem/HostIF mục A.3.
 | v0.7 | 2026-12-16 | OPT3.4, D42: BMS 1 word/chu kỳ với 8 làn `bf_unit` (4.4); đọc `g`, `dst` cùng chu kỳ nên ràng buộc slot mới `parity(dst) ≠ parity(g)` (mục 5, A4); BMS ghi ở `c0 + 3 + 2·L_MM`. `alu_cycle.py` và vết `trace.vec` cập nhật; testbench khớp từng chu kỳ. BMM, NTT, ADD/SUB không đổi |
 | v0.8 | 2026-12-16 | OPT2, D45: `L_MM = 3` (thêm thanh ghi đầu vào `mmul`); bảng số chu kỳ thêm cột `L_MM` = 3 (NTT 252, NTT⁻¹ 320, BMM 137, BMS 73); testbench `poly_alu` tính số chu kỳ theo `L_MM` |
 | v0.9 | 2026-12-17 | D47: cổng đọc/ghi `poly_mem` của `poly_alu` có thanh ghi (4.3); NTT 260, NTT⁻¹ 329, BMM 139, BMS 75, ADD/SUB 67/131. `alu_cycle.py` thêm tham số `RQ`, `WQ`; vết `trace.vec` sinh lại. `si_ready` lấy từ cờ `bms_go_q` chốt sẵn (mục 2, chức năng không đổi) |
+| v0.10 | 2026-12-17 | D48: NTT/NTT⁻¹ radix-4 (mục 4.6, mới), SCALE 2 word/chu kỳ, cổng ROM zeta thứ ba; NTT 141, NTT⁻¹ 173. D49: thanh ghi toán hạng BaseMul (BMM 140, BMS 76), cờ giải mã lệnh chốt lúc `start`. Mô hình `model/alu_r4.py` |

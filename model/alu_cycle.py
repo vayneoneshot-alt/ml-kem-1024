@@ -126,12 +126,12 @@ class CycleAlu:
       - ADD/SUB: ghi o (chu ky doc toan hang sau cung) + 1.
     """
 
-    def __init__(self, L_MM=3, si_valid=None, RQ=1, WQ=1, r4=True):
+    def __init__(self, L_MM=3, si_valid=None, RQ=1, WQ=1, r4=True, BQ=1):
         self.L_MM = L_MM
         self.r4 = r4                               # NTT/NTT^-1 radix-4 (D48, model/alu_r4.py)
         self.RQ, self.WQ = RQ, WQ                  # thanh ghi cong doc / cong ghi cua poly_alu (D47)
         self.L_BF = L_MM + 2 + WQ                  # doc RAM -> ghi RAM cua butterfly, +1 cho lan cho
-        self.L_BMW = 4 + 2 * L_MM + WQ
+        self.L_BMW = 4 + 2 * L_MM + WQ + BQ      # BQ = 1: thanh ghi toan hang BaseMul (D49)
         self.si_valid = si_valid or (lambda t: True)   # mau si_valid cho BMS
         self.log = []                                    # (lenh, so chu ky)
         self.trace = None                                # dat list de ghi vet (P2.4)

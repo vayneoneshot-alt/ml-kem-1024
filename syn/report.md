@@ -272,6 +272,28 @@ Diễn biến: lần chạy đầu chỉ có thanh ghi ở cổng `poly_alu` cho
 
 **Kiểm chức năng:** lint sạch; `poly_alu` khớp vết `alu_cycle.py` từng chu kỳ (`RQ` = `WQ` = 1, 72 bài) và kyber-py, 5 bài lỗi cố ý; `codec`, `poly_mem` khối kèm lỗi cố ý; core `--neg` (7 bài) và `basic`, `basic +rand +rst_test`, `edge`, `fault`, `fault +s5=2`, `random`, `random +rand`, `kat1000`. Chưa chạy Icarus và bản sv2v.
 
+### 2.11. Sau radix-4 (D48) và thanh ghi toán hạng BaseMul (D49)
+
+Cùng lệnh `scripts/run_synpdk.sh mlkem_top 10`, 2026-12-17.
+
+| Chỉ số | `m9` (OPT1) | `m10` (OPT-RAM, D47) | Radix-4 (D48) | **Radix-4 + D49** |
+| :--- | ---: | ---: | ---: | ---: |
+| Chu kỳ nhỏ nhất, làm phẳng | 2,611 ns | 2,179 ns | 2,279 ns | **2,265 ns (441,5 MHz)** |
+| Chu kỳ nhỏ nhất, giữ phân cấp | 2,654 ns | 2,283 ns | 2,360 ns | **2,175 ns** |
+| Diện tích logic | 180,5 kGE | 177,0 kGE | 180,2 kGE | **181,4 kGE** (144 772 µm²) |
+| Diện tích tổng | 833,0 kGE | 829,2 kGE | 832,3 kGE | **833,8 kGE** |
+| Flip-flop | 69 479 | 69 713 | 70 034 | **70 189** |
+| KeyGen (chu kỳ) | 7 082 | 7 178 | 6 226 | **6 242** |
+| Encaps (chu kỳ) | 8 422 | 8 551 | 7 295 | **7 315** |
+| Decaps (chu kỳ) | 11 663 | 11 843 | 9 955 | **9 979** |
+| Thời gian KeyGen | 18,49 µs | 15,64 µs | 14,19 µs | **14,14 µs** |
+
+So với `m9`: xung nhịp −13,3 %, KeyGen −11,9 % chu kỳ, thời gian KeyGen −23,5 %. Bản `m10` có xung nhịp tốt hơn bản cuối 0,086 ns; radix-4 thêm mux ở đầu vào làn `bf_unit` và D49 chỉ lấy lại một phần ở bản làm phẳng (bản giữ phân cấp thì tốt hơn `m10`). Dao động giữa hai flow của ABC cỡ 0,1–0,2 ns (mục 2.7).
+
+**Đường xấu nhất bản làm phẳng** (tên lấy từ `netlist.v`): `u_poly_mem.r0_bank_q` → mux dữ liệu đọc (khoảng 0,6 ns chuỗi `BUF_X1` do fanout) → Compress của codec → `u_codec.y_q`, 2,226 ns dữ liệu. **Họ đường bản giữ phân cấp** (2,175 ns): `cop_q` của codec → `keccak.sqb_q` (1 344 đường), `mmul.t2` → `w0_data`/`w1_data` (2,03–2,08 ns), `r0_bank_q` → `codec.y_q` (2,04 ns). Không còn họ nào nổi trội; muốn xuống dưới khoảng 2,1 ns phải xử lý nhiều họ cùng lúc.
+
+**Kiểm chức năng:** lint sạch; `poly_alu` khớp vết `alu_cycle.py` (lịch radix-4, `BQ` = 1) từng chu kỳ và kyber-py, 5 bài lỗi cố ý; core `--neg` và `basic`, `basic +rand +rst_test`, `edge`, `fault`, `fault +s5=2`, `random`, `random +rand`, `kat1000` (4 000 bài). Chưa chạy Icarus và bản sv2v.
+
 ## 3. P5.3 — Số chu kỳ mỗi op (mốc D25)
 
 Đo trên Verilator, RTL gốc, luồng liền (`in_valid = 1` khi có dữ liệu, `out_ready = 1`). Số chu kỳ tính từ chu kỳ `T` có `start` tới chu kỳ `done` (`done − T`). Dữ liệu: bộ `basic`, `random`, `fault`, `edge` (2 148 bài; bản trước ghi nhầm 2 735).
@@ -306,6 +328,8 @@ Cùng cách đo, 2 148 bài. "Mô hình" là dự đoán của `model/xof_cycle.
 | **OPT2: `L_MM` = 3 (D45)** | **8 158–8 234 (8 195)** | **8 839–8 915 (8 876)** | **12 080–12 156 (12 116)** | — (chưa đo lại) |
 | **OPT1: `codec` `BUF` 176 + thanh ghi sau Compress (D46)** | **7 045–7 121 (7 082)** | **8 385–8 461 (8 422)** | **11 627–11 703 (11 663)** | — (BMS không đổi) |
 | **OPT-RAM: cổng RAM `poly_alu` có thanh ghi (D47)** | **7 141–7 217 (7 178)** | **8 514–8 590 (8 551)** | **11 807–11 883 (11 843)** | — |
+| **Radix-4 (D48)** | **6 189–6 265 (6 226)** | **7 258–7 334 (7 295)** | **9 919–9 995 (9 955)** | — |
+| **Radix-4 + thanh ghi toán hạng BaseMul (D49)** | **6 205–6 281 (6 242)** | **7 278–7 354 (7 315)** | **9 943–10 019 (9 979)** | — |
 
 Đường lỗi: 1 225 (`ek`), 2 353 (`dk`), 2 (`op`) tới OPT3.4; lúc có OPT3.5 (H băm nhanh hơn) 1 081 (`ek`), 2 065 (`dk`); bản cuối (Keccak 1 vòng) về lại 1 225, 2 353, 2.
 

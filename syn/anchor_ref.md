@@ -124,3 +124,14 @@ Khoảng cách thời gian KeyGen giảm từ 2,50× xuống 1,90×: xung nhịp
 | Thời gian KeyGen (µs) | 18,49 | 15,64 | 9,75 | 1,60 |
 
 Chi tiết ở `syn/report.md` mục 2.10.
+
+## 8. Cập nhật sau radix-4 (D48, D49), cùng flow
+
+| Chỉ số | Core mình `m9` | Sau D47–D49 | Đối chiếu | Sau / đối chiếu |
+| :--- | ---: | ---: | ---: | ---: |
+| Logic, không tính RAM (kGE) | 180,5 | 181,4 | 584,1 | 0,31 |
+| Chu kỳ nhỏ nhất reg→reg (ns) | 2,611 | 2,265 | 1,659 | 1,37 |
+| KeyGen (chu kỳ) | 7 082 | 6 242 | 5 876 | 1,06 |
+| Thời gian KeyGen (µs) | 18,49 | 14,14 | 9,75 | 1,45 |
+
+Khoảng cách thời gian KeyGen còn 1,45×, gần như toàn bộ do xung nhịp; số chu kỳ chỉ còn hơn 6 %. Chi tiết ở `syn/report.md` mục 2.11.

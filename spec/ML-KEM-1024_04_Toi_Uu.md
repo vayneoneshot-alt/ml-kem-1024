@@ -146,7 +146,7 @@ Xếp theo tỷ lệ lợi ích trên công sức, dựa trên số đo ở mụ
 | 2 | Tăng tốc chuỗi sinh Â: FIFO byte, sampler 6 B, đệm block vắt, vắt 64 bit, ALU 1 chu kỳ/word, Keccak 2 vòng, lệnh gộp `SEED` | Chu kỳ `BMS` (30–41 %) | Đã mô phỏng (mục 6): tới khoảng 2 700 chu kỳ mỗi phép (19–25 %) | Xem mục 6.4 |
 | 3 | OPT1: tăng tốc `codec` `ENC12` (**xong**, D46) | `MOVE` có HOST (14–24 %) | Ước lượng khoảng 850 chu kỳ ở KeyGen, khoảng 440 ở Encaps và Decaps. **Đo được:** KeyGen −1 113, Encaps −454, Decaps −453; đường dài nhất 2,969 → 2,611 ns | Thay đổi nhỏ, chỉ trong `codec`; logic +3,0 kGE |
 | 4 | OPT2: thanh ghi trước bộ nhân | Fmax | Đường tới hạn ngắn hơn | Sửa lịch NTT/ALU, `alu_cycle.py` |
-| 5 | Radix-4 / gộp tầng NTT | `NTT` + `INTT` (18–26 %) | Số chu kỳ NTT giảm khoảng một nửa | Phải thiết kế lại `poly_alu` và bản đồ bank |
+| 5 | Radix-4 / gộp tầng NTT (**xong**, D48) | `NTT` + `INTT` (18–26 %) | Số chu kỳ NTT giảm khoảng một nửa. **Đo được:** NTT 260 → 141, NTT⁻¹ 329 → 173 | Viết lại lịch NTT trong `poly_alu`; bản đồ bank D12 giữ nguyên |
 | 6 | Masking | An toàn kênh kề | — | Ngoài phạm vi hiện tại; tăng cả chu kỳ lẫn diện tích |
 
 Trừ mục 2 (đã có mô hình chu kỳ, mục 6), các con số "lợi ích ước lượng" là ước tính từ bảng phân bổ chu kỳ, chưa đo. Phải đo lại sau mỗi thay đổi.
