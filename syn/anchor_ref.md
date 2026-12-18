@@ -256,3 +256,11 @@ KeyGen lần đầu nhanh hơn công trình đối chiếu (2,3 %). Chi tiết �
 | Thời gian KeyGen / Encaps / Decaps | 8,18 / 9,99 / 14,31 µs | 9,75 / 10,92 / 14,91 µs | 27,95 / 33,32 / 46,32 µs |
 
 Cách đếm chu kỳ như mục 14: mình và đối chiếu gồm truyền host 32 bit và xóa (mình 17, họ 6 chu kỳ); Adams Bridge chỉ tính toán. Sau D55 core mình nhanh hơn đối chiếu ở cả ba phép (0,84 / 0,91 / 0,96 lần thời gian).
+
+## 16. Kiểm chứng bảng so sánh ba công trình (2026-12-18)
+
+- **Fmax cùng phương pháp.** `scripts/run_synpdk.sh` làm phẳng cả RAM, còn `run_synpdkref.sh` và `run_synpdkab.sh` giữ module bộ nhớ riêng. Tổng hợp `m16` theo cách giữ `mk_ram_1r1w` riêng (`scripts/run_synpdk_keepram.sh`): **1,758 ns (568,8 MHz)**, so với 1,691 ns khi làm phẳng toàn bộ; đường xấu nhất `u_host_if.idx_q` → `u_keccak.a_q` (1,726 ns dữ liệu). Khi so giữa các công trình phải dùng 568,8 MHz; thời gian `m16` thành 8,50 / 10,39 / 14,88 µs (0,87 / 0,95 / 1,00 lần đối chiếu).
+- **Chu kỳ đối chiếu** là số của một bài mỗi phép (ACVP KeyGen tc51, Encaps tc51, Decaps tc96, `results/regression_2026-12-12/SUMMARY_core.txt`), cách đếm giống của mình (`start` → `done`, host không chặn). Chạy đúng ba bài đó trên core mình (`scripts/gen_xref.py`, bộ `vectors/xref`): đầu ra khớp đáp án của họ, **4 834 / 5 909 / 8 462** chu kỳ.
+- **Chu kỳ Adams Bridge** chạy lại bằng XSim (Vivado 2025.1) trên `src_op` commit `796dab5`, 20 bản ghi: **6 556 / 7 815 / 10 862**, không đổi giữa các bài; chỉ tính chu kỳ `busy_o` = 1 (log `src_op/sim_out/recheck_smoke.log`).
+- **Diện tích** ba bên cùng cách (`scripts/hier_area.py`): bản giữ phân cấp, module bộ nhớ nhân số instance.
+- **Sai số:** cùng RTL, đổi cách giữ phân cấp đã lệch 4 % chu kỳ nhỏ nhất; chênh lệch dưới khoảng 5 % coi là ngang nhau (Decaps của mình và đối chiếu chênh 0,2 %).
